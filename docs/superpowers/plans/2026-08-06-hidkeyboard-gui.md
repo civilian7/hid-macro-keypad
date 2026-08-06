@@ -1731,27 +1731,47 @@ begin
           end;
 
           var LKeyObj := LKeyPair.JsonValue as TJSONObject;
-          var LBinding := TKeyBinding.Create;
-          LBinding.ActionType := ParseActionType(LKeyObj.GetValue<string>('type', 'keyboard'));
 
-          var LSteps := LKeyObj.GetValue<TJSONArray>('steps', nil);
-          if Assigned(LSteps) then
-          begin
-            for var LStepValue in LSteps do
+          // SetBinding 으로 소유권이 넘어가기 전까지 LBinding 은 그냥 지역 객체다.
+          // 그 사이에 캐스팅이 실패하면 고아가 되므로 자체 try 로 보호한다.
+          var LBinding := TKeyBinding.Create;
+          try
+            LBinding.ActionType := ParseActionType(LKeyObj.GetValue<string>('type', 'keyboard'));
+
+            var LSteps := LKeyObj.GetValue<TJSONArray>('steps', nil);
+            if Assigned(LSteps) then
             begin
-              var LStepObj := LStepValue as TJSONObject;
-              LBinding.AddStep(
-                Byte(LStepObj.GetValue<Integer>('mods', 0)),
-                Byte(LStepObj.GetValue<Integer>('code', 0)));
+              for var LStepValue in LSteps do
+              begin
+                var LStepObj := LStepValue as TJSONObject;
+                LBinding.AddStep(
+                  Byte(LStepObj.GetValue<Integer>('mods', 0)),
+                  Byte(LStepObj.GetValue<Integer>('code', 0)));
+              end;
             end;
+          except
+            LBinding.Free;
+            raise;
           end;
 
           Result.SetBinding(LLayer, LKeyNum, LBinding);
         end;
       end;
     except
-      Result.Free;
-      raise;
+      // Load 를 빠져나가는 예외는 항상 EProfileLoadError 하나여야 한다. 호출자(UI)가
+      // 그 타입만 잡아서 깨진 프로파일을 목록에서 빼도록 설계돼 있기 때문이다.
+      // 하드 캐스팅은 EInvalidCast 를 던지므로 여기서 변환한다.
+      on E: EProfileLoadError do
+      begin
+        Result.Free;
+        raise;
+      end;
+      on E: Exception do
+      begin
+        Result.Free;
+        raise EProfileLoadError.CreateFmt('프로파일 구조가 올바르지 않습니다: %s (%s: %s)',
+          [LPath, E.ClassName, E.Message]);
+      end;
     end;
   finally
     LRoot.Free;
