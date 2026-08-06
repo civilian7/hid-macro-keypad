@@ -20,7 +20,10 @@ const
   MINIKB_WRITE_TIMEOUT = 500;
 
   /// <summary>키 하나에 담을 수 있는 최대 매크로 단계 수.</summary>
-  MAX_KEY_STEPS = 6;
+  /// <remarks>
+  /// 장치의 순번 필드는 0~5 이고 순번 0 은 헤더로 쓰이므로 실제 단계는 5 개다.
+  /// </remarks>
+  MAX_KEY_STEPS = 5;
   /// <summary>지원 레이어 수.</summary>
   MAX_LAYERS = 3;
 
