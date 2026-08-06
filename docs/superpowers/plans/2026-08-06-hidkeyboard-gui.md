@@ -2439,26 +2439,36 @@ begin
   btnCapture.Enabled := False;
 
   // Start 가 실패하면(SetWindowsHookEx 실패) 예외가 나가면서 버튼이 비활성인 채로
-  // 남는다. 아래 try/except 가 그 경우 버튼을 되돌린다.
+  // 영구히 남는다. try/except 로 그 경우 버튼을 되돌린다.
   try
-  TKeyCapture.Start(
-    procedure(AResult: TCaptureResult)
-    begin
-      var LBinding := FProfile.Binding[LLayer, LKeyNum];
-      if not Assigned(LBinding) then
+    TKeyCapture.Start(
+      procedure(AResult: TCaptureResult)
       begin
-        LBinding := TKeyBinding.Create;
-        LBinding.ActionType := katKeyboard;
-        FProfile.SetBinding(LLayer, LKeyNum, LBinding);
-      end;
+        var LBinding := FProfile.Binding[LLayer, LKeyNum];
+        if not Assigned(LBinding) then
+        begin
+          LBinding := TKeyBinding.Create;
+          LBinding.ActionType := katKeyboard;
+          FProfile.SetBinding(LLayer, LKeyNum, LBinding);
+        end;
 
-      LBinding.AddStep(AResult.Mods, AResult.Code);
+        LBinding.AddStep(AResult.Mods, AResult.Code);
 
+        btnCapture.Caption := '키 녹음';
+        btnCapture.Enabled := True;
+        RefreshEditor;
+        MarkDirty;
+      end);
+  except
+    on E: Exception do
+    begin
       btnCapture.Caption := '키 녹음';
       btnCapture.Enabled := True;
-      RefreshEditor;
-      MarkDirty;
-    end);
+      TSCLog.Instance.Error(Format('키 캡처 시작 실패: %s: %s',
+        [E.ClassName, E.Message]), 'UI');
+      Log('키 녹음을 시작할 수 없습니다 — ' + E.Message);
+    end;
+  end;
 end;
 ```
 
