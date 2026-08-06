@@ -1197,13 +1197,13 @@ end;
 
 class function TMiniKBProtocol.BuildEmptyKey(ALayer: Byte; AKeyNum: Byte): TKBPacket;
 begin
+  // 헤더 패킷만 보내고 순번 1 이후를 보내지 않으면 매핑이 지워진다 (실측 확인).
+  // 스펙 2.3.1 참조.
   FillChar(Result, SizeOf(Result), 0);
   Result.Data[0] := AKeyNum;
   Result.Data[1] := (ALayer shl 4) or katKeyboard.ToProtocolCode;
-  Result.Data[2] := 0;
+  Result.Data[2] := 1;
   Result.Data[3] := 0;
-  Result.Data[4] := 0;
-  Result.Data[5] := 0;
 end;
 
 class function TMiniKBProtocol.BuildFlashSave: TKBPacket;
@@ -1224,14 +1224,35 @@ begin
     LCount := MAX_KEY_STEPS;
   end;
 
+  if LCount = 0 then
+  begin
+    Exit;
+  end;
+
+  var LTypeByte := (ALayer shl 4) or ABinding.ActionType.ToProtocolCode;
+
+  // 순번 0 은 헤더다 — 키코드 자리에 반드시 0 이 들어간다. 실제 키는 순번 1 부터이며,
+  // 조합 N 개면 패킷은 N+1 개가 나간다. 헤더를 빼먹으면 장치가 매핑을 지운다.
+  // 근거와 실측 결과는 설계 스펙 2.3.1 절 참조.
+  var LHeader: TKBPacket;
+  FillChar(LHeader, SizeOf(LHeader), 0);
+  LHeader.Data[0] := AKeyNum;
+  LHeader.Data[1] := LTypeByte;
+  LHeader.Data[2] := LCount;
+  LHeader.Data[3] := 0;
+  LHeader.Data[4] := ABinding.Steps[0].Mods;
+  LHeader.Data[5] := 0;
+
+  Result := [LHeader];
+
   for var I := 0 to LCount - 1 do
   begin
     var LPacket: TKBPacket;
     FillChar(LPacket, SizeOf(LPacket), 0);
     LPacket.Data[0] := AKeyNum;
-    LPacket.Data[1] := (ALayer shl 4) or ABinding.ActionType.ToProtocolCode;
+    LPacket.Data[1] := LTypeByte;
     LPacket.Data[2] := LCount;
-    LPacket.Data[3] := I;
+    LPacket.Data[3] := I + 1;
     LPacket.Data[4] := ABinding.Steps[I].Mods;
     LPacket.Data[5] := ABinding.Steps[I].Code;
 
