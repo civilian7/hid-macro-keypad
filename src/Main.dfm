@@ -31,6 +31,15 @@
     TabOrder = 0
     OnClick = btnConnectClick
   end
+  object btnDryRun: TButton
+    Left = 120
+    Top = 16
+    Width = 97
+    Height = 25
+    Caption = '#$B4DC#$B77C#$C774#$B7F0'
+    TabOrder = 1
+    OnClick = btnDryRunClick
+  end
   object memoLog: TMemo
     Left = 16
     Top = 80
@@ -38,6 +47,6 @@
     Height = 264
     ReadOnly = True
     ScrollBars = ssVertical
-    TabOrder = 1
+    TabOrder = 2
   end
 end

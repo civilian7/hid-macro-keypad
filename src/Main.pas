@@ -18,11 +18,13 @@ uses
 type
   TfrmMain = class(TForm)
     btnConnect: TButton;
+    btnDryRun: TButton;
     lblStatus: TLabel;
     memoLog: TMemo;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure btnConnectClick(Sender: TObject);
+    procedure btnDryRunClick(Sender: TObject);
   private
     FDevice: TMiniKBDevice;
     procedure Log(const AText: string);
@@ -38,7 +40,10 @@ implementation
 
 {$REGION 'uses'}
 uses
-  SCLog;
+  SCLog,
+  MiniKB.Model,
+  MiniKB.Protocol,
+  MiniKB.KeyCodes;
 {$ENDREGION}
 
 {$REGION 'TfrmMain'}
@@ -55,6 +60,32 @@ begin
   end;
 
   UpdateDeviceStatus;
+end;
+
+procedure TfrmMain.btnDryRunClick(Sender: TObject);
+begin
+  var LProfile := TProfile.Create;
+  try
+    var LBinding := TKeyBinding.Create;
+    LBinding.ActionType := katKeyboard;
+    LBinding.AddStep(MOD_CTRL or MOD_SHIFT, $16);  // Ctrl+Shift+S
+    LProfile.SetBinding(1, 1, LBinding);
+
+    var LPackets := TMiniKBProtocol.BuildAll(LProfile, [1, 2, 3, 4, 5, 6, 13, 14, 15]);
+
+    memoLog.Lines.BeginUpdate;
+    try
+      Log(Format('--- 드라이런: 패킷 %d 개 ---', [Length(LPackets)]));
+      for var LPacket in LPackets do
+      begin
+        Log(LPacket.ToHexString);
+      end;
+    finally
+      memoLog.Lines.EndUpdate;
+    end;
+  finally
+    LProfile.Free;
+  end;
 end;
 
 procedure TfrmMain.FormCreate(Sender: TObject);

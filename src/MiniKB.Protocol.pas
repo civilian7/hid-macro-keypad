@@ -1,0 +1,132 @@
+﻿unit MiniKB.Protocol;
+
+interface
+
+{$REGION 'uses'}
+uses
+  System.SysUtils,
+  MiniKB.Types,
+  MiniKB.Model;
+{$ENDREGION}
+
+type
+  /// <summary>프로파일을 장치 전송용 패킷 목록으로 변환한다. 장치에 의존하지 않는다.</summary>
+  TMiniKBProtocol = class
+  public
+    /// <summary>프로파일 전체를 전송 순서대로 패킷 목록으로 만든다.</summary>
+    /// <remarks>
+    /// 레이어마다 레이어 전환 패킷을 앞세우고, 지정된 모든 키 번호에 대해 패킷을 만든다.
+    /// 바인딩이 없는 키에는 빈 키 패킷을 넣어 장치에 남은 이전 설정을 지운다.
+    /// 플래시 저장 패킷은 포함하지 않는다 — 호출자가 BuildFlashSave 로 별도 전송한다.
+    /// </remarks>
+    /// <param name="AProfile">변환할 프로파일</param>
+    /// <param name="AKeyNumbers">덮어쓸 대상 키 번호 목록</param>
+    /// <returns>전송 순서대로 정렬된 패킷 배열</returns>
+    class function BuildAll(const AProfile: TProfile;
+      const AKeyNumbers: TArray<Byte>): TArray<TKBPacket>; static;
+    /// <summary>키 하나에 대한 패킷들을 만든다. 단계 수만큼 패킷이 생성된다.</summary>
+    class function BuildKey(const ABinding: TKeyBinding; ALayer: Byte;
+      AKeyNum: Byte): TArray<TKBPacket>; static;
+    /// <summary>매핑을 지우는 빈 키 패킷을 만든다.</summary>
+    class function BuildEmptyKey(ALayer: Byte; AKeyNum: Byte): TKBPacket; static;
+    /// <summary>레이어 전환 패킷(0xA1)을 만든다.</summary>
+    class function BuildLayerSwitch(ALayer: Byte): TKBPacket; static;
+    /// <summary>플래시 저장 패킷(0xAA 0xAA)을 만든다.</summary>
+    class function BuildFlashSave: TKBPacket; static;
+    /// <summary>핑 패킷(0x00 0x00)을 만든다.</summary>
+    class function BuildPing: TKBPacket; static;
+  end;
+
+implementation
+
+{$REGION 'TMiniKBProtocol'}
+class function TMiniKBProtocol.BuildAll(const AProfile: TProfile;
+  const AKeyNumbers: TArray<Byte>): TArray<TKBPacket>;
+begin
+  Result := [];
+
+  for var LLayer: Byte := 1 to MAX_LAYERS do
+  begin
+    Result := Result + [BuildLayerSwitch(LLayer)];
+
+    for var LKeyNum in AKeyNumbers do
+    begin
+      var LBinding := AProfile.Binding[LLayer, LKeyNum];
+      if Assigned(LBinding) and (Length(LBinding.Steps) > 0) then
+      begin
+        Result := Result + BuildKey(LBinding, LLayer, LKeyNum);
+      end
+      else
+      begin
+        Result := Result + [BuildEmptyKey(LLayer, LKeyNum)];
+      end;
+    end;
+  end;
+end;
+
+class function TMiniKBProtocol.BuildEmptyKey(ALayer: Byte; AKeyNum: Byte): TKBPacket;
+begin
+  FillChar(Result, SizeOf(Result), 0);
+  Result.Data[0] := AKeyNum;
+  Result.Data[1] := (ALayer shl 4) or katKeyboard.ToProtocolCode;
+  Result.Data[2] := 0;
+  Result.Data[3] := 0;
+  Result.Data[4] := 0;
+  Result.Data[5] := 0;
+end;
+
+class function TMiniKBProtocol.BuildFlashSave: TKBPacket;
+begin
+  FillChar(Result, SizeOf(Result), 0);
+  Result.Data[0] := $AA;
+  Result.Data[1] := $AA;
+end;
+
+class function TMiniKBProtocol.BuildKey(const ABinding: TKeyBinding; ALayer: Byte;
+  AKeyNum: Byte): TArray<TKBPacket>;
+begin
+  Result := [];
+
+  var LCount := Length(ABinding.Steps);
+  if LCount > MAX_KEY_STEPS then
+  begin
+    LCount := MAX_KEY_STEPS;
+  end;
+
+  for var I := 0 to LCount - 1 do
+  begin
+    var LPacket: TKBPacket;
+    FillChar(LPacket, SizeOf(LPacket), 0);
+    LPacket.Data[0] := AKeyNum;
+    LPacket.Data[1] := (ALayer shl 4) or ABinding.ActionType.ToProtocolCode;
+    LPacket.Data[2] := LCount;
+    LPacket.Data[3] := I;
+    LPacket.Data[4] := ABinding.Steps[I].Mods;
+    LPacket.Data[5] := ABinding.Steps[I].Code;
+
+    Result := Result + [LPacket];
+  end;
+end;
+
+class function TMiniKBProtocol.BuildLayerSwitch(ALayer: Byte): TKBPacket;
+begin
+  FillChar(Result, SizeOf(Result), 0);
+  Result.Data[0] := $A1;
+
+  if ALayer = 0 then
+  begin
+    Result.Data[1] := 1;
+  end
+  else
+  begin
+    Result.Data[1] := ALayer;
+  end;
+end;
+
+class function TMiniKBProtocol.BuildPing: TKBPacket;
+begin
+  FillChar(Result, SizeOf(Result), 0);
+end;
+{$ENDREGION}
+
+end.

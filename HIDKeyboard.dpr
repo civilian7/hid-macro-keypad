@@ -4,7 +4,10 @@ uses
   Vcl.Forms,
   Main in 'src\Main.pas' {frmMain},
   MiniKB.Types in 'src\MiniKB.Types.pas',
-  MiniKB.HID in 'src\MiniKB.HID.pas';
+  MiniKB.HID in 'src\MiniKB.HID.pas',
+  MiniKB.KeyCodes in 'src\MiniKB.KeyCodes.pas',
+  MiniKB.Model in 'src\MiniKB.Model.pas',
+  MiniKB.Protocol in 'src\MiniKB.Protocol.pas';
 
 {$R *.res}
 
