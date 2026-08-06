@@ -46,6 +46,27 @@ USB\VID_1189&PID_8890&MI_03   HID 마우스
 
 ReportID는 `0` / `2` / `3` 중 하나로, 펌웨어 세대에 따라 다르다. 원본 앱은 시작 시 `KeyBoardVersion_Check()` 에서 `{0x00, 0x00}` 페이로드를 세 ReportID로 차례로 전송해보고 성공하는 값을 채택한다. **이 값은 멀티미디어 키 인코딩 방식도 결정한다** (2.5 참조).
 
+### 2.2.1 실측 결과 (2026-08-06)
+
+SetupAPI로 직접 열거해 세 ReportID를 모두 시도한 결과다.
+
+```
+\\?\hid#vid_1189&pid_8890&mi_01#a&32c0e7ca&0&0000#{4d1e55b2-...}
+  VID=1189 PID=8890  UsagePage=FF00 Usage=0001  In=65 Out=65 Feat=0
+    ReportID 0: SetOutputReport=False(err 0)  WriteFile=False(err 87)
+    ReportID 2: SetOutputReport=False(err 0)  WriteFile=False(err 87)
+    ReportID 3: SetOutputReport=False(err 0)  WriteFile=True (err 0)
+```
+
+**확정 사항 두 가지.**
+
+- **ReportID = `3`**. 0과 2는 `ERROR_INVALID_PARAMETER`(87)로 거부된다
+- **쓰기는 `WriteFile` 로만 가능하다.** `HidD_SetOutputReport` 는 세 ReportID 모두에서 실패한다 — 이 장치는 SET_REPORT 컨트롤 전송을 받지 않고 인터럽트 아웃 엔드포인트만 받는다. 원본 앱이 쓰는 HidLibrary 도 `WriteFile` 경로다
+
+`OutputReportByteLength` 는 `65` 이므로, 실제 전송 버퍼는 `[ReportID] + 64바이트` 이고 그중 앞 8바이트만 의미를 갖는다.
+
+다른 인터페이스(`mi_00`, `mi_02&col01`, `mi_03`)는 Windows가 배타적으로 점유해 `CreateFile` 이 `ERROR_ACCESS_DENIED`(5)로 실패한다. 설정에 쓸 수 있는 것은 `mi_01` 뿐이라는 점이 확인됐다.
+
 ### 2.3 키 매핑 패킷
 
 | 오프셋 | 의미 |
@@ -294,9 +315,13 @@ EHIDKeyboardError = class(Exception);
 - **modifier 비트 배치** — 표준 HID 배치가 맞는지. `Ctrl+Shift+A` 를 굽고 실제로 그 조합이 나오는지 본다
 - **빈 키 패킷의 동작** — 2.3에 정의한 형태가 실제로 매핑을 지우는지. 키에 값을 굽고, 빈 키 패킷으로 덮은 뒤 아무 입력도 안 나오는지 확인한다
 
-### 8.2 ReportID 실측값
+### 8.2 ReportID 실측값 — 확정됨 (2026-08-06)
 
-자동 탐지를 구현하되 실제 값을 확인해 기록한다. **이 값이 멀티미디어 키 인코딩 분기를 결정하므로**(2.5 참조), 확정 전에는 멀티미디어 매핑 코드를 완성할 수 없다.
+**ReportID = `3`.** 상세는 2.2.1 절 참조.
+
+ReportID가 `2` 이상이므로 멀티미디어 인코딩은 신형 분기를 쓴다 — `buff[KEY_Char_Num + 1]` 에 코드를 넣는 쪽이다 (2.5 참조). Task 7 에서 이 분기만 구현하면 되고, ReportID `0` 세대 분기는 만들지 않는다.
+
+함께 확정된 것: 쓰기는 `WriteFile` 로만 가능하다. `HidD_SetOutputReport` 는 이 장치에서 항상 실패한다.
 
 ### 8.3 구현 순서
 

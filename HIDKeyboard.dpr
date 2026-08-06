@@ -7,7 +7,8 @@ uses
   MiniKB.HID in 'src\MiniKB.HID.pas',
   MiniKB.KeyCodes in 'src\MiniKB.KeyCodes.pas',
   MiniKB.Model in 'src\MiniKB.Model.pas',
-  MiniKB.Protocol in 'src\MiniKB.Protocol.pas';
+  MiniKB.Protocol in 'src\MiniKB.Protocol.pas',
+  MiniKB.Layout in 'src\MiniKB.Layout.pas';
 
 {$R *.res}
 
