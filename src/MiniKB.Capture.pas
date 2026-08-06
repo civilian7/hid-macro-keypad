@@ -51,38 +51,21 @@ type
 var
   GHook: HHOOK = 0;
   GCallback: TProc<TCaptureResult> = nil;
+  GMods: Byte = 0;
 
-function IsModifierKey(AVirtualKey: DWORD): Boolean;
+function ModBitOf(AVirtualKey: DWORD): Byte;
 begin
-  Result := AVirtualKey in [VK_LCONTROL, VK_RCONTROL, VK_CONTROL,
-    VK_LSHIFT, VK_RSHIFT, VK_SHIFT,
-    VK_LMENU, VK_RMENU, VK_MENU,
-    VK_LWIN, VK_RWIN];
-end;
-
-function CurrentMods: Byte;
-begin
-  Result := 0;
-
-  if (GetAsyncKeyState(VK_CONTROL) and $8000) <> 0 then
-  begin
-    Result := Result or MOD_CTRL;
-  end;
-
-  if (GetAsyncKeyState(VK_SHIFT) and $8000) <> 0 then
-  begin
-    Result := Result or MOD_SHIFT;
-  end;
-
-  if (GetAsyncKeyState(VK_MENU) and $8000) <> 0 then
-  begin
-    Result := Result or MOD_ALT;
-  end;
-
-  if ((GetAsyncKeyState(VK_LWIN) and $8000) <> 0)
-    or ((GetAsyncKeyState(VK_RWIN) and $8000) <> 0) then
-  begin
-    Result := Result or MOD_WIN;
+  case AVirtualKey of
+    VK_LCONTROL, VK_RCONTROL, VK_CONTROL:
+      Result := MOD_CTRL;
+    VK_LSHIFT, VK_RSHIFT, VK_SHIFT:
+      Result := MOD_SHIFT;
+    VK_LMENU, VK_RMENU, VK_MENU:
+      Result := MOD_ALT;
+    VK_LWIN, VK_RWIN:
+      Result := MOD_WIN;
+  else
+    Result := 0;
   end;
 end;
 
@@ -94,15 +77,31 @@ begin
     Exit(CallNextHookEx(GHook, ACode, AWParam, ALParam));
   end;
 
-  if (AWParam <> WM_KEYDOWN) and (AWParam <> WM_SYSKEYDOWN) then
+  var LInfo := PKBDLLHookStruct(ALParam)^;
+  var LIsDown := (AWParam = WM_KEYDOWN) or (AWParam = WM_SYSKEYDOWN);
+  var LIsUp := (AWParam = WM_KEYUP) or (AWParam = WM_SYSKEYUP);
+
+  // modifier 는 훅이 직접 추적한다. 키다운을 삼키면 Windows 의 키 상태 테이블이
+  // 갱신되지 않아 GetAsyncKeyState 로는 조합을 읽을 수 없다 — 자기가 소비한 정보를
+  // 시스템에 되묻는 셈이 된다.
+  var LModBit := ModBitOf(LInfo.VKCode);
+  if LModBit <> 0 then
   begin
-    Exit(CallNextHookEx(GHook, ACode, AWParam, ALParam));
+    if LIsDown then
+    begin
+      GMods := GMods or LModBit;
+    end
+    else
+    if LIsUp then
+    begin
+      GMods := GMods and not LModBit;
+    end;
+
+    Exit(1);
   end;
 
-  var LInfo := PKBDLLHookStruct(ALParam)^;
-
-  // modifier 만 눌린 상태에서는 계속 기다린다
-  if IsModifierKey(LInfo.VKCode) then
+  // 일반 키의 키업도 삼킨다 — 캡처 중에는 어떤 키 이벤트도 새어나가지 않는다
+  if not LIsDown then
   begin
     Exit(1);
   end;
@@ -115,7 +114,7 @@ begin
   end;
 
   var LResult: TCaptureResult;
-  LResult.Mods := CurrentMods;
+  LResult.Mods := GMods;
   LResult.Code := LUsage;
 
   var LCallback := GCallback;
@@ -140,6 +139,7 @@ begin
   Stop;
 
   GCallback := AOnCaptured;
+  GMods := 0;
   GHook := SetWindowsHookEx(WH_KEYBOARD_LL, @LowLevelKeyboardProc, HInstance, 0);
 
   if GHook = 0 then
@@ -158,6 +158,7 @@ begin
   end;
 
   GCallback := nil;
+  GMods := 0;
 end;
 {$ENDREGION}
 
