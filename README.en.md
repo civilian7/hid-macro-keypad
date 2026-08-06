@@ -6,6 +6,10 @@ An unofficial configuration GUI for a mini macro keypad (6 keys + 1 rotary knob)
 
 **The communication protocol was reconstructed from the vendor program's binary alone — no source, no documentation.** This document records both the process and the result.
 
+<p align="center">
+  <img src="docs/images/keypad.png" alt="The target keypad — six physical keys and one rotary knob" width="560">
+</p>
+
 ---
 
 ## Table of Contents
