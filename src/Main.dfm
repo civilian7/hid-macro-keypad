@@ -129,7 +129,7 @@
     end
     object lblCodes: TLabel
       Left = 8
-      Top = 310
+      Top = 312
       Width = 48
       Height = 15
       Caption = #$D0A4' '#$BAA9#$B85D
@@ -152,36 +152,47 @@
       Left = 8
       Top = 150
       Width = 244
-      Height = 116
+      Height = 90
       Anchors = [akLeft, akTop, akRight]
       ItemHeight = 15
       TabOrder = 1
     end
     object btnCapture: TButton
       Left = 8
-      Top = 274
+      Top = 248
       Width = 118
       Height = 26
       Caption = #$D0A4' '#$B179#$C74C
       TabOrder = 2
       OnClick = btnCaptureClick
     end
-    object btnRemoveStep: TButton
+    object btnAddStep: TButton
       Left = 134
-      Top = 274
+      Top = 248
       Width = 118
       Height = 26
-      Caption = #$B2E8#$ACC4' '#$C0AD#$C81C
+      Caption = #$B2E8#$ACC4' '#$CD94#$AC00
       TabOrder = 3
+      OnClick = btnAddStepClick
+    end
+    object btnRemoveStep: TButton
+      Left = 8
+      Top = 278
+      Width = 244
+      Height = 26
+      Anchors = [akLeft, akTop, akRight]
+      Caption = #$B2E8#$ACC4' '#$C0AD#$C81C
+      TabOrder = 4
+      OnClick = btnRemoveStepClick
     end
     object lstCodes: TListBox
       Left = 8
-      Top = 331
+      Top = 333
       Width = 244
       Height = 199
       Anchors = [akLeft, akTop, akRight, akBottom]
       ItemHeight = 15
-      TabOrder = 4
+      TabOrder = 5
     end
   end
   object pnlCenter: TPanel
@@ -192,19 +203,6 @@
     Align = alClient
     BevelOuter = bvNone
     TabOrder = 1
-    object pgLayers: TTabControl
-      Left = 0
-      Top = 0
-      Width = 554
-      Height = 30
-      Align = alTop
-      TabOrder = 0
-      Tabs.Strings = (
-        #$B808#$C774#$C5B4' 1'
-        #$B808#$C774#$C5B4' 2'
-        #$B808#$C774#$C5B4' 3')
-      TabIndex = 0
-    end
     object pnlDevice: TPanel
       Left = 0
       Top = 496
@@ -212,7 +210,7 @@
       Height = 44
       Align = alBottom
       BevelOuter = bvNone
-      TabOrder = 2
+      TabOrder = 1
       object lblStatus: TLabel
         Left = 108
         Top = 14
@@ -259,12 +257,12 @@
     end
     object pnlKeypad: TPanel
       Left = 0
-      Top = 30
+      Top = 0
       Width = 554
-      Height = 466
+      Height = 496
       Align = alClient
       BevelOuter = bvNone
-      TabOrder = 1
+      TabOrder = 0
     end
   end
   object pnlLog: TPanel

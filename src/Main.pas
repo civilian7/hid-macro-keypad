@@ -24,6 +24,7 @@ uses
 type
   /// <summary>메인 화면. 프로파일 목록·키패드·편집 패널·장치 조작을 한 화면에 묶는다.</summary>
   TfrmMain = class(TForm)
+    btnAddStep: TButton;
     btnApply: TButton;
     btnCapture: TButton;
     btnCloneProfile: TButton;
@@ -44,7 +45,6 @@ type
     lstProfiles: TListBox;
     lstSteps: TListBox;
     memoLog: TMemo;
-    pgLayers: TTabControl;
     pnlCenter: TPanel;
     pnlDevice: TPanel;
     pnlEditor: TPanel;
@@ -54,6 +54,7 @@ type
     rgActionType: TRadioGroup;
     splEditor: TSplitter;
     splProfiles: TSplitter;
+    procedure btnAddStepClick(Sender: TObject);
     procedure btnApplyClick(Sender: TObject);
     procedure btnCaptureClick(Sender: TObject);
     procedure btnCloneProfileClick(Sender: TObject);
@@ -61,6 +62,7 @@ type
     procedure btnDeleteProfileClick(Sender: TObject);
     procedure btnFlashClick(Sender: TObject);
     procedure btnNewProfileClick(Sender: TObject);
+    procedure btnRemoveStepClick(Sender: TObject);
     procedure btnRenameProfileClick(Sender: TObject);
     procedure btnToggleLogClick(Sender: TObject);
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
@@ -68,6 +70,8 @@ type
     procedure FormDestroy(Sender: TObject);
     procedure lstProfilesClick(Sender: TObject);
   private
+    // 이 장치는 레이어별 저장소가 분리돼 있지 않다(실측 확인 — 설계 스펙 8.6절).
+    // 프로토콜/모델 계층은 레이어 개념을 유지하므로 필드는 남겨두되 항상 1로 고정한다.
     FCurrentLayer: Byte;
     FDevice: TMiniKBDevice;
     FDirty: Boolean;
@@ -79,6 +83,10 @@ type
       const AExcludeName: string; out AName: string): Boolean;
     procedure BuildKeypad;
     function  CaptionOfKey(AKeyNum: Byte): string;
+    /// <summary>키 조합 캡처를 시작한다. 캡처 완료 시 현재 선택된 키의 바인딩에 단계를 반영한다.</summary>
+    /// <param name="AOverwrite">True 면 기존 단계를 모두 지우고 새 단계 하나만 남긴다.
+    /// False 면 기존 단계 뒤에 새 단계를 이어 붙인다(매크로)</param>
+    procedure CaptureKeyStep(AOverwrite: Boolean);
     procedure EnsureProfileSelected;
     function  EntriesOf(AType: TKeyActionType): TArray<TKeyCodeEntry>;
     procedure KeyButtonClick(Sender: TObject);
@@ -158,6 +166,11 @@ begin
   Result := True;
 end;
 
+procedure TfrmMain.btnAddStepClick(Sender: TObject);
+begin
+  CaptureKeyStep(False);
+end;
+
 procedure TfrmMain.btnApplyClick(Sender: TObject);
 begin
   if not chkDryRun.Checked and not FDevice.IsConnected then
@@ -183,52 +196,8 @@ begin
 end;
 
 procedure TfrmMain.btnCaptureClick(Sender: TObject);
-var
-  LLayer: Byte;
-  LKeyNum: Byte;
 begin
-  if FSelectedKeyNum = 0 then
-  begin
-    Exit;
-  end;
-
-  LLayer := FCurrentLayer;
-  LKeyNum := FSelectedKeyNum;
-
-  btnCapture.Caption := '조합을 누르세요…';
-  btnCapture.Enabled := False;
-
-  // Start 가 실패하면(SetWindowsHookEx 실패) 예외가 나가면서 버튼이 비활성인 채로
-  // 남는다. 아래 try/except 가 그 경우 버튼을 되돌린다.
-  try
-    TKeyCapture.Start(
-      procedure(AResult: TCaptureResult)
-      begin
-        var LBinding := FProfile.Binding[LLayer, LKeyNum];
-        if not Assigned(LBinding) then
-        begin
-          LBinding := TKeyBinding.Create;
-          LBinding.ActionType := katKeyboard;
-          FProfile.SetBinding(LLayer, LKeyNum, LBinding);
-        end;
-
-        LBinding.AddStep(AResult.Mods, AResult.Code);
-
-        btnCapture.Caption := '키 녹음';
-        btnCapture.Enabled := True;
-        RefreshEditor;
-        MarkDirty;
-      end);
-  except
-    on E: Exception do
-    begin
-      btnCapture.Caption := '키 녹음';
-      btnCapture.Enabled := True;
-      TSCLog.Instance.Error(Format('키 캡처 시작 실패: %s: %s',
-        [E.ClassName, E.Message]), 'UI');
-      Log('키 녹음을 시작할 수 없습니다 — ' + E.Message);
-    end;
-  end;
+  CaptureKeyStep(True);
 end;
 
 procedure TfrmMain.btnCloneProfileClick(Sender: TObject);
@@ -333,6 +302,25 @@ begin
   RefreshProfileList;
   lstProfiles.ItemIndex := lstProfiles.Items.IndexOf(LName);
   lstProfilesClick(nil);
+end;
+
+procedure TfrmMain.btnRemoveStepClick(Sender: TObject);
+begin
+  if lstSteps.ItemIndex < 0 then
+  begin
+    Exit;
+  end;
+
+  var LBinding := FProfile.Binding[FCurrentLayer, FSelectedKeyNum];
+  if not Assigned(LBinding) then
+  begin
+    Exit;
+  end;
+
+  LBinding.RemoveStep(lstSteps.ItemIndex);
+  RefreshEditor;
+  RefreshKeypad;
+  MarkDirty;
 end;
 
 procedure TfrmMain.btnRenameProfileClick(Sender: TObject);
@@ -445,6 +433,63 @@ begin
   Result := Format('KEY%d', [AKeyNum]);
 end;
 
+procedure TfrmMain.CaptureKeyStep(AOverwrite: Boolean);
+var
+  LKeyNum: Byte;
+  LOverwrite: Boolean;
+begin
+  if FSelectedKeyNum = 0 then
+  begin
+    Exit;
+  end;
+
+  LKeyNum := FSelectedKeyNum;
+  LOverwrite := AOverwrite;
+
+  btnCapture.Caption := '조합을 누르세요…';
+  btnCapture.Enabled := False;
+  btnAddStep.Enabled := False;
+
+  // Start 가 실패하면(SetWindowsHookEx 실패) 예외가 나가면서 버튼이 비활성인 채로
+  // 남는다. 아래 try/except 가 그 경우 버튼을 되돌린다.
+  try
+    TKeyCapture.Start(
+      procedure(AResult: TCaptureResult)
+      begin
+        var LBinding := FProfile.Binding[FCurrentLayer, LKeyNum];
+        if not Assigned(LBinding) then
+        begin
+          LBinding := TKeyBinding.Create;
+          LBinding.ActionType := katKeyboard;
+          FProfile.SetBinding(FCurrentLayer, LKeyNum, LBinding);
+        end;
+
+        if LOverwrite then
+        begin
+          LBinding.ClearSteps;
+        end;
+
+        LBinding.AddStep(AResult.Mods, AResult.Code);
+
+        btnCapture.Caption := '키 녹음';
+        btnCapture.Enabled := True;
+        RefreshEditor;
+        RefreshKeypad;
+        MarkDirty;
+      end);
+  except
+    on E: Exception do
+    begin
+      btnCapture.Caption := '키 녹음';
+      btnCapture.Enabled := True;
+      RefreshEditor;
+      TSCLog.Instance.Error(Format('키 캡처 시작 실패: %s: %s',
+        [E.ClassName, E.Message]), 'UI');
+      Log('키 녹음을 시작할 수 없습니다 — ' + E.Message);
+    end;
+  end;
+end;
+
 procedure TfrmMain.EnsureProfileSelected;
 begin
   RefreshProfileList;
@@ -492,7 +537,7 @@ procedure TfrmMain.FormCreate(Sender: TObject);
 begin
   FDevice := TMiniKBDevice.Create;
   FKeyButtons := TDictionary<Byte, TSpeedButton>.Create;
-  FCurrentLayer := 1;
+  FCurrentLayer := 1;   // 레이어 미지원 장치 — 항상 1 (private 필드 주석 참조)
   FSelectedKeyNum := 0;
   FDirty := False;
   FLogExpanded := True;
@@ -575,10 +620,14 @@ end;
 
 procedure TfrmMain.RefreshEditor;
 begin
+  var LStepCount := 0;
+
   if not Assigned(FProfile) or (FSelectedKeyNum = 0) then
   begin
     lblSelected.Caption := '선택: 없음';
     lstSteps.Items.Clear;
+    lblSteps.Caption := Format('매크로 단계 (%d/%d)', [LStepCount, MAX_KEY_STEPS]);
+    btnAddStep.Enabled := False;
     Exit;
   end;
 
@@ -592,6 +641,8 @@ begin
     if not Assigned(LBinding) then
     begin
       rgActionType.ItemIndex := 0;
+      lblSteps.Caption := Format('매크로 단계 (%d/%d)', [LStepCount, MAX_KEY_STEPS]);
+      btnAddStep.Enabled := False;
       Exit;
     end;
 
@@ -605,6 +656,8 @@ begin
       rgActionType.ItemIndex := 0;
     end;
 
+    LStepCount := Length(LBinding.Steps);
+
     for var I := 0 to High(LBinding.Steps) do
     begin
       lstSteps.Items.Add(Format('%d  %s%s', [
@@ -615,6 +668,10 @@ begin
   finally
     lstSteps.Items.EndUpdate;
   end;
+
+  // 단계 추가는 매크로 전용 — 최대치에 도달하면 더 늘릴 수 없다는 것을 캡션과 버튼 상태로 알린다
+  lblSteps.Caption := Format('매크로 단계 (%d/%d)', [LStepCount, MAX_KEY_STEPS]);
+  btnAddStep.Enabled := LStepCount < MAX_KEY_STEPS;
 end;
 
 procedure TfrmMain.RefreshKeypad;
