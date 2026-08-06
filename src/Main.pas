@@ -15,6 +15,7 @@ uses
   Vcl.ExtCtrls,
   Vcl.ComCtrls,
   Vcl.Buttons,
+  Vcl.Menus,
   MiniKB.Types,
   MiniKB.HID,
   MiniKB.KeyCodes,
@@ -45,6 +46,9 @@ type
     lstProfiles: TListBox;
     lstSteps: TListBox;
     memoLog: TMemo;
+    mmMain: TMainMenu;
+    mniLEDConfig: TMenuItem;
+    mniTools: TMenuItem;
     pnlCenter: TPanel;
     pnlDevice: TPanel;
     pnlEditor: TPanel;
@@ -70,6 +74,7 @@ type
     procedure FormDestroy(Sender: TObject);
     procedure lstCodesDblClick(Sender: TObject);
     procedure lstProfilesClick(Sender: TObject);
+    procedure mniLEDConfigClick(Sender: TObject);
     procedure rgActionTypeClick(Sender: TObject);
   private
     // 이 장치는 레이어별 저장소가 분리돼 있지 않다(실측 확인 — 설계 스펙 8.6절).
@@ -122,6 +127,7 @@ uses
   System.UITypes,
   Vcl.Dialogs,
   SCLog,
+  LEDConfig,
   MiniKB.Capture,
   MiniKB.Layout,
   MiniKB.Profile,
@@ -652,6 +658,11 @@ begin
   TProfileStore.Save(FProfile);
 end;
 
+procedure TfrmMain.mniLEDConfigClick(Sender: TObject);
+begin
+  TfrmLEDConfig.Execute(FDevice, FCurrentLayer);
+end;
+
 procedure TfrmMain.RefreshEditor;
 const
   // 멀티미디어·마우스는 단계가 하나뿐이라 MAX_KEY_STEPS(5) 표시가 어색하다 — 별도 상한 표시
@@ -845,6 +856,9 @@ begin
   begin
     lblStatus.Caption := '연결 안 됨';
   end;
+
+  // LED 설정은 장치 상태를 직접 바꾸는 명령이라 미연결 상태에서는 의미가 없다
+  mniLEDConfig.Enabled := FDevice.IsConnected;
 end;
 
 procedure TfrmMain.UpdateTitle;

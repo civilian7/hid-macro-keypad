@@ -12,6 +12,7 @@
   Font.Height = -12
   Font.Name = 'Segoe UI'
   Font.Style = []
+  Menu = mmMain
   Position = poScreenCenter
   Scaled = True
   OnClose = FormClose
@@ -300,6 +301,17 @@
       ReadOnly = True
       ScrollBars = ssVertical
       TabOrder = 1
+    end
+  end
+  object mmMain: TMainMenu
+    Left = 8
+    Top = 663
+    object mniTools: TMenuItem
+      Caption = #$B3C4#$AD6C
+      object mniLEDConfig: TMenuItem
+        Caption = 'LED '#$C124#$C815'...'
+        OnClick = mniLEDConfigClick
+      end
     end
   end
 end

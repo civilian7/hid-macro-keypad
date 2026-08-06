@@ -41,6 +41,14 @@ type
       AKeyNum: Byte): TArray<TKBPacket>; static;
     /// <summary>레이어 전환 패킷(0xA1)을 만든다.</summary>
     class function BuildLayerSwitch(ALayer: Byte): TKBPacket; static;
+    /// <summary>LED 모드 설정 패킷을 만든다.</summary>
+    /// <remarks>
+    /// LED 는 키 번호가 아니라 $B0 전역 커맨드다. 모드 번호가 [2] 자리에 들어가며
+    /// 패킷 하나로 끝난다. 근거는 설계 스펙 2.4.1 / 8.4.1 절.
+    /// </remarks>
+    /// <param name="ALayer">적용할 레이어. 이 장치는 레이어를 무시하지만 프로토콜 형식은 유지한다</param>
+    /// <param name="AMode">LED 모드 (0 꺼짐 / 1 항상 켜짐 / 2 순차 점등)</param>
+    class function BuildLEDMode(ALayer: Byte; AMode: Byte): TKBPacket; static;
     /// <summary>멀티미디어 키 패킷 하나를 만든다.</summary>
     /// <remarks>
     /// 멀티미디어는 순번·헤더 개념이 없고 패킷 하나로 끝난다. Consumer Page usage 코드가
@@ -185,6 +193,14 @@ begin
   begin
     Result.Data[1] := ALayer;
   end;
+end;
+
+class function TMiniKBProtocol.BuildLEDMode(ALayer: Byte; AMode: Byte): TKBPacket;
+begin
+  FillChar(Result, SizeOf(Result), 0);
+  Result.Data[0] := $B0;
+  Result.Data[1] := (ALayer shl 4) or katLED.ToProtocolCode;
+  Result.Data[2] := AMode;
 end;
 
 class function TMiniKBProtocol.BuildMediaKey(const ABinding: TKeyBinding; ALayer: Byte;

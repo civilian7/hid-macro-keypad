@@ -3,6 +3,7 @@
 uses
   Vcl.Forms,
   Main in 'src\Main.pas' {frmMain},
+  LEDConfig in 'src\LEDConfig.pas' {frmLEDConfig},
   MiniKB.Types in 'src\MiniKB.Types.pas',
   MiniKB.HID in 'src\MiniKB.HID.pas',
   MiniKB.KeyCodes in 'src\MiniKB.KeyCodes.pas',
