@@ -424,18 +424,27 @@ A1 01 ...                    레이어 1 전환
 ## 앱 구조
 
 ```
-HIDKeyboard.dpr
-└─ src\
-   ├─ MiniKB.Types.pas       공용 타입·상수·예외 계층
-   ├─ MiniKB.HID.pas         Win32 HID 래핑 — 열거·열기·쓰기·존재 확인
-   ├─ MiniKB.Protocol.pas    패킷 조립 (순수 함수, 장치를 모름)
-   ├─ MiniKB.KeyCodes.pas    HID usage code ↔ 표시 이름 테이블
-   ├─ MiniKB.Model.pas       TKeyStep · TKeyBinding · TProfile
-   ├─ MiniKB.Profile.pas     프로파일 JSON 직렬화 + 파일 IO
-   ├─ MiniKB.Layout.pas      물리 배치 정의 (키 번호 ↔ 화면 위치)
-   ├─ MiniKB.Capture.pas     로우레벨 훅 기반 키 조합 캡처
-   ├─ Main.pas / .dfm        메인 폼
-   └─ LEDConfig.pas / .dfm   LED 설정 다이얼로그
+HIDKeyboard\
+├─ build.ps1                 빌드 스크립트
+├─ README.md
+├─ src\                      소스와 프로젝트 파일
+│  ├─ HIDKeyboard.dpr        진입점
+│  ├─ HIDKeyboard.rc         리소스 스크립트 (매니페스트 포함)
+│  ├─ HIDKeyboard.manifest   PerMonitorV2 DPI 선언
+│  ├─ MiniKB.Types.pas       공용 타입·상수·예외 계층
+│  ├─ MiniKB.HID.pas         Win32 HID 래핑 — 열거·열기·쓰기·존재 확인
+│  ├─ MiniKB.Protocol.pas    패킷 조립 (순수 함수, 장치를 모름)
+│  ├─ MiniKB.KeyCodes.pas    HID usage code ↔ 표시 이름 테이블
+│  ├─ MiniKB.Model.pas       TKeyStep · TKeyBinding · TProfile
+│  ├─ MiniKB.Profile.pas     프로파일 JSON 직렬화 + 파일 IO
+│  ├─ MiniKB.Layout.pas      물리 배치 정의 (키 번호 ↔ 화면 위치)
+│  ├─ MiniKB.Capture.pas     로우레벨 훅 기반 키 조합 캡처
+│  ├─ Main.pas / .dfm        메인 폼
+│  └─ LEDConfig.pas / .dfm   LED 설정 다이얼로그
+├─ bin\                      HIDKeyboard.exe          (git 제외)
+├─ dcu\                      컴파일 중간 산출물        (git 제외)
+├─ tools\                    진단 스크립트
+└─ docs\                     프로토콜 스펙·설계 문서
 ```
 
 의존 방향은 한쪽이다.
@@ -452,19 +461,35 @@ HIDKeyboard.dpr
 
 Delphi 13.0(Studio 37.0) Win64 전용. 32비트는 지원하지 않는다.
 
-1. 리소스 컴파일 — 아이콘·매니페스트를 담은 `.res` 를 `brcc32` 로 먼저 만든다 (`HIDKeyboard.rc` → `HIDKeyboard.RES`, `.dpr` 의 `{$R *.res}` 가 이 파일을 그대로 링크한다).
+```powershell
+.\build.ps1          # 전체 리빌드
+.\build.ps1 -Run     # 빌드 후 실행
+```
 
-   ```
-   "C:\Program Files (x86)\Embarcadero\Studio\37.0\bin\brcc32.exe" HIDKeyboard.rc
-   ```
+스크립트가 실행 중인 `HIDKeyboard.exe` 를 먼저 종료하고(켜져 있으면 링크가 실패한다), 출력 폴더를 만들고, 두 단계를 순서대로 돌린다.
 
-2. 컴파일.
+**1단계 — 리소스 컴파일.** 매니페스트(PerMonitorV2 DPI 선언)를 `RT_MANIFEST` 리소스로 묶는다. `.dpr` 의 `{$R *.res}` 가 이 파일을 링크하므로 이 단계를 건너뛰면 컴파일이 실패한다.
 
-   ```
-   "C:\Program Files (x86)\Embarcadero\Studio\37.0\bin\dcc64.exe" -B -U"C:\works\COMPONENT\core\src" "-NSSystem;Winapi;Vcl;Data" -E"C:\works\Projects\HIDKeyboard\bin" HIDKeyboard.dpr
-   ```
+```
+brcc32.exe HIDKeyboard.rc
+```
 
-   `-U` 는 공용 컴포넌트(`SCLog` 등) 검색 경로, `-E` 는 결과물(`HIDKeyboard.exe`) 출력 폴더다. 빌드 전에 실행 중인 `HIDKeyboard.exe` 를 반드시 종료해야 한다 — 켜져 있으면 링크가 실패한다.
+**2단계 — 컴파일.**
+
+```
+dcc64.exe -B -U"C:\works\COMPONENT\core\src" "-NSSystem;Winapi;Vcl;Data" ^
+          -NU"..\dcu" -E"..\bin" HIDKeyboard.dpr
+```
+
+| 옵션 | 뜻 |
+|---|---|
+| `-B` | 전체 리빌드 |
+| `-U` | 공용 컴포넌트(`SCLog` 등) 검색 경로 |
+| `-NS` | 네임스페이스 접두어 |
+| `-NU` | **DCU 출력 폴더** — 중간 산출물을 `dcu\` 로 분리 |
+| `-E` | 실행 파일 출력 폴더 |
+
+두 명령 모두 `src\` 에서 실행한다. 소스와 프로젝트 파일이 그곳에 함께 있고, 중간 산출물(`dcu\`)과 결과물(`bin\`)만 밖으로 나간다.
 
 ---
 
