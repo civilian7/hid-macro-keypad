@@ -1173,24 +1173,24 @@ implementation
 {$REGION 'TMiniKBProtocol'}
 class function TMiniKBProtocol.BuildAll(const AProfile: TProfile;
   const AKeyNumbers: TArray<Byte>): TArray<TKBPacket>;
+const
+  // 이 장치는 레이어를 지원하지 않는다 — 매핑 저장소가 한 벌뿐이고 0xA1 전환 명령이
+  // 무시된다 (실측 근거는 설계 스펙 8.6 절). 3개 레이어를 순회하면 레이어 2·3 의 빈 키
+  // 패킷이 레이어 1 에서 방금 쓴 매핑을 덮어써 전부 지운다. 레이어 1 만 전송한다.
+  ACTIVE_LAYER = 1;
 begin
-  Result := [];
+  Result := [BuildLayerSwitch(ACTIVE_LAYER)];
 
-  for var LLayer: Byte := 1 to MAX_LAYERS do
+  for var LKeyNum in AKeyNumbers do
   begin
-    Result := Result + [BuildLayerSwitch(LLayer)];
-
-    for var LKeyNum in AKeyNumbers do
+    var LBinding := AProfile.Binding[ACTIVE_LAYER, LKeyNum];
+    if Assigned(LBinding) and (Length(LBinding.Steps) > 0) then
     begin
-      var LBinding := AProfile.Binding[LLayer, LKeyNum];
-      if Assigned(LBinding) and (Length(LBinding.Steps) > 0) then
-      begin
-        Result := Result + BuildKey(LBinding, LLayer, LKeyNum);
-      end
-      else
-      begin
-        Result := Result + [BuildEmptyKey(LLayer, LKeyNum)];
-      end;
+      Result := Result + BuildKey(LBinding, ACTIVE_LAYER, LKeyNum);
+    end
+    else
+    begin
+      Result := Result + [BuildEmptyKey(ACTIVE_LAYER, LKeyNum)];
     end;
   end;
 end;
