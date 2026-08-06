@@ -89,7 +89,17 @@ begin
     raise EProfileLoadError.CreateFmt('프로파일 파일이 없습니다: %s', [LPath]);
   end;
 
-  var LRoot := TJSONObject.ParseJSONValue(TFile.ReadAllText(LPath, TEncoding.UTF8)) as TJSONObject;
+  var LRoot: TJSONObject;
+  try
+    LRoot := TJSONObject.ParseJSONValue(TFile.ReadAllText(LPath, TEncoding.UTF8)) as TJSONObject;
+  except
+    on E: Exception do
+    begin
+      raise EProfileLoadError.CreateFmt('프로파일 파일을 읽을 수 없습니다: %s (%s: %s)',
+        [LPath, E.ClassName, E.Message]);
+    end;
+  end;
+
   if not Assigned(LRoot) then
   begin
     raise EProfileLoadError.CreateFmt('프로파일 JSON 파싱에 실패했습니다: %s', [LPath]);
@@ -126,26 +136,40 @@ begin
 
           var LKeyObj := LKeyPair.JsonValue as TJSONObject;
           var LBinding := TKeyBinding.Create;
-          LBinding.ActionType := ParseActionType(LKeyObj.GetValue<string>('type', 'keyboard'));
+          try
+            LBinding.ActionType := ParseActionType(LKeyObj.GetValue<string>('type', 'keyboard'));
 
-          var LSteps := LKeyObj.GetValue<TJSONArray>('steps', nil);
-          if Assigned(LSteps) then
-          begin
-            for var LStepValue in LSteps do
+            var LSteps := LKeyObj.GetValue<TJSONArray>('steps', nil);
+            if Assigned(LSteps) then
             begin
-              var LStepObj := LStepValue as TJSONObject;
-              LBinding.AddStep(
-                Byte(LStepObj.GetValue<Integer>('mods', 0)),
-                Byte(LStepObj.GetValue<Integer>('code', 0)));
+              for var LStepValue in LSteps do
+              begin
+                var LStepObj := LStepValue as TJSONObject;
+                LBinding.AddStep(
+                  Byte(LStepObj.GetValue<Integer>('mods', 0)),
+                  Byte(LStepObj.GetValue<Integer>('code', 0)));
+              end;
             end;
+          except
+            LBinding.Free;
+            raise;
           end;
 
           Result.SetBinding(LLayer, LKeyNum, LBinding);
         end;
       end;
     except
-      Result.Free;
-      raise;
+      on E: EProfileLoadError do
+      begin
+        Result.Free;
+        raise;
+      end;
+      on E: Exception do
+      begin
+        Result.Free;
+        raise EProfileLoadError.CreateFmt('프로파일 구조가 올바르지 않습니다: %s (%s: %s)',
+          [LPath, E.ClassName, E.Message]);
+      end;
     end;
   finally
     LRoot.Free;
