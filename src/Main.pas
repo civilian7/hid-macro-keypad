@@ -74,9 +74,10 @@ type
     FProfile: TProfile;
     FSelectedKeyNum: Byte;
     function  AskProfileName(const ACaption: string; const ADefault: string;
-      out AName: string): Boolean;
+      const AExcludeName: string; out AName: string): Boolean;
     procedure BuildKeypad;
     function  CaptionOfKey(AKeyNum: Byte): string;
+    procedure EnsureProfileSelected;
     function  EntriesOf(AType: TKeyActionType): TArray<TKeyCodeEntry>;
     procedure KeyButtonClick(Sender: TObject);
     procedure Log(const AText: string);
@@ -125,7 +126,7 @@ const
 
 {$REGION 'TfrmMain'}
 function TfrmMain.AskProfileName(const ACaption: string; const ADefault: string;
-  out AName: string): Boolean;
+  const AExcludeName: string; out AName: string): Boolean;
 begin
   Result := False;
   AName := InputBox(ACaption, '프로파일 이름', ADefault).Trim;
@@ -145,7 +146,8 @@ begin
     end;
   end;
 
-  if TProfileStore.Exists(AName) then
+  // 이름 변경 중인 자기 자신은 중복으로 보지 않는다
+  if not SameText(AName, AExcludeName) and TProfileStore.Exists(AName) then
   begin
     MessageDlg(Format('"%s" 은(는) 이미 있습니다', [AName]), mtWarning, [mbOK], 0);
     Exit;
@@ -186,7 +188,7 @@ begin
   end;
 
   var LName := '';
-  if not AskProfileName('프로파일 복제', FProfile.Name + ' 사본', LName) then
+  if not AskProfileName('프로파일 복제', FProfile.Name + ' 사본', '', LName) then
   begin
     Exit;
   end;
@@ -230,14 +232,17 @@ begin
   end;
 
   TProfileStore.Delete(LName);
-  RefreshProfileList;
 
-  // 지운 것이 편집 중이던 프로파일이면 남은 것 중 하나를 골라 편집 대상을 유지한다
-  if Assigned(FProfile) and SameText(LName, FProfile.Name)
-    and (lstProfiles.Items.Count > 0) then
+  // 지운 것이 편집 중이던 프로파일이면 다른 것을 골라 편집 대상을 유지한다. 마지막 하나였다면
+  // 기본 프로파일을 새로 만든다 — FProfile 이 지워진 프로파일을 계속 가리키면 다음 편집에서
+  // TProfileStore.Save 가 그 파일을 되살린다
+  if Assigned(FProfile) and SameText(LName, FProfile.Name) then
   begin
-    lstProfiles.ItemIndex := 0;
-    lstProfilesClick(nil);
+    EnsureProfileSelected;
+  end
+  else
+  begin
+    RefreshProfileList;
   end;
 end;
 
@@ -261,7 +266,7 @@ end;
 procedure TfrmMain.btnNewProfileClick(Sender: TObject);
 begin
   var LName := '';
-  if not AskProfileName('새 프로파일', '새 프로파일', LName) then
+  if not AskProfileName('새 프로파일', '새 프로파일', '', LName) then
   begin
     Exit;
   end;
@@ -288,7 +293,13 @@ begin
 
   var LOldName := FProfile.Name;
   var LName := '';
-  if not AskProfileName('이름 변경', LOldName, LName) then
+  if not AskProfileName('이름 변경', LOldName, LOldName, LName) then
+  begin
+    Exit;
+  end;
+
+  // 이름이 그대로면 저장 직후 같은 파일을 지우게 된다
+  if SameText(LName, LOldName) then
   begin
     Exit;
   end;
@@ -383,6 +394,31 @@ begin
   Result := Format('KEY%d', [AKeyNum]);
 end;
 
+procedure TfrmMain.EnsureProfileSelected;
+begin
+  RefreshProfileList;
+
+  // 프로파일이 하나도 없으면 기본 프로파일을 만들어 둔다 — 편집 대상이 없으면 아무것도 할 수 없다
+  if lstProfiles.Items.Count = 0 then
+  begin
+    var LProfile := TProfile.Create;
+    try
+      LProfile.Name := DEFAULT_PROFILE_NAME;
+      TProfileStore.Save(LProfile);
+    finally
+      LProfile.Free;
+    end;
+
+    RefreshProfileList;
+  end;
+
+  if lstProfiles.Items.Count > 0 then
+  begin
+    lstProfiles.ItemIndex := 0;
+    lstProfilesClick(nil);
+  end;
+end;
+
 function TfrmMain.EntriesOf(AType: TKeyActionType): TArray<TKeyCodeEntry>;
 begin
   case AType of
@@ -404,27 +440,8 @@ begin
   FDirty := False;
   FLogExpanded := True;
 
-  RefreshProfileList;
-
-  // 프로파일이 하나도 없는 첫 실행이면 기본 프로파일을 만들어 둔다
-  if lstProfiles.Items.Count = 0 then
-  begin
-    var LProfile := TProfile.Create;
-    try
-      LProfile.Name := DEFAULT_PROFILE_NAME;
-      TProfileStore.Save(LProfile);
-    finally
-      LProfile.Free;
-    end;
-
-    RefreshProfileList;
-  end;
-
-  if lstProfiles.Items.Count > 0 then
-  begin
-    lstProfiles.ItemIndex := 0;
-    lstProfilesClick(nil);
-  end;
+  // 첫 실행이면 여기서 기본 프로파일이 만들어지고 선택된다
+  EnsureProfileSelected;
 
   // 목록이 비었거나 로드에 실패했으면 빈 프로파일로라도 편집을 시작한다
   if not Assigned(FProfile) then
