@@ -325,7 +325,17 @@ begin
     LBuffer[I + 1] := APacket.Data[I];
   end;
 
-  Result := HidD_SetOutputReport(FHandle, @LBuffer[0], FOutputReportLength);
+  // 이 장치는 SET_REPORT 컨트롤 전송을 받지 않는다 — HidD_SetOutputReport 는 항상
+  // 실패하고 인터럽트 아웃 엔드포인트(WriteFile)로만 응답한다. 원본 제조사 앱이 쓰는
+  // HidLibrary 도 WriteFile 경로다. 실측 근거는 설계 스펙 2.2.1 절 참조.
+  var LWritten: DWORD := 0;
+  Result := WriteFile(FHandle, LBuffer[0], FOutputReportLength, LWritten, nil);
+
+  if not Result then
+  begin
+    // 다른 세대 펌웨어를 위한 폴백
+    Result := HidD_SetOutputReport(FHandle, @LBuffer[0], FOutputReportLength);
+  end;
 end;
 
 function TMiniKBDevice.WritePacket(const APacket: TKBPacket): Boolean;
