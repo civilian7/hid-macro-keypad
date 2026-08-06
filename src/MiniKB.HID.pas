@@ -257,8 +257,9 @@ begin
       var LBuffer := GetMemory(LRequired);
       try
         var LDetail := PSP_DEVICE_INTERFACE_DETAIL_DATA(LBuffer);
-        // cbSize 는 구조체 자체 크기이지 버퍼 크기가 아니다 (Win64 에서 8)
-        LDetail^.cbSize := SizeOf(DWORD) + SizeOf(Char);
+        // cbSize 는 구조체 자체 크기이지 버퍼 크기가 아니다.
+        // Win64 는 정렬 때문에 8, Win32 는 6 — SizeOf 로 두면 플랫폼이 알아서 맞춘다.
+        LDetail^.cbSize := SizeOf(SP_DEVICE_INTERFACE_DETAIL_DATA);
         if not SetupDiGetDeviceInterfaceDetail(LInfoSet, LInterfaceData, LDetail,
           LRequired, nil, nil) then
         begin
@@ -282,7 +283,9 @@ begin
           var LAttrs: HIDD_ATTRIBUTES;
           FillChar(LAttrs, SizeOf(LAttrs), 0);
           LAttrs.Size := SizeOf(LAttrs);
-          if HidD_GetAttributes(LHandle, LAttrs) and (LAttrs.VendorID = MINIKB_VID) then
+          if HidD_GetAttributes(LHandle, LAttrs)
+            and (LAttrs.VendorID = MINIKB_VID)
+            and (LAttrs.ProductID = MINIKB_PID) then
           begin
             APath := LCandidate;
             Result := True;
