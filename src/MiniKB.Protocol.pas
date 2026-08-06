@@ -26,20 +26,46 @@ type
     /// <returns>전송 순서대로 정렬된 패킷 배열</returns>
     class function BuildAll(const AProfile: TProfile;
       const AKeyNumbers: TArray<Byte>): TArray<TKBPacket>; static;
-    /// <summary>키 하나에 대한 패킷들을 만든다. 단계 수만큼 패킷이 생성된다.</summary>
-    class function BuildKey(const ABinding: TKeyBinding; ALayer: Byte;
-      AKeyNum: Byte): TArray<TKBPacket>; static;
     /// <summary>매핑을 지우는 빈 키 패킷을 만든다.</summary>
     class function BuildEmptyKey(ALayer: Byte; AKeyNum: Byte): TKBPacket; static;
-    /// <summary>레이어 전환 패킷(0xA1)을 만든다.</summary>
-    class function BuildLayerSwitch(ALayer: Byte): TKBPacket; static;
     /// <summary>플래시 저장 패킷(0xAA 0xAA)을 만든다.</summary>
     class function BuildFlashSave: TKBPacket; static;
+    /// <summary>키 하나에 대한 패킷들을 만든다. 키타입에 따라 완전히 다른 패킷 구조로 갈라진다 —
+    /// 키보드는 헤더 + N단계(N+1개 패킷), 멀티미디어·마우스는 패킷 하나뿐이다. 근거는
+    /// 설계 스펙 2.4.1 절.</summary>
+    class function BuildKey(const ABinding: TKeyBinding; ALayer: Byte;
+      AKeyNum: Byte): TArray<TKBPacket>; static;
+    /// <summary>키보드 조합 키 패킷들을 만든다. 순번 0 은 헤더이고 실제 단계는 순번 1 부터이므로
+    /// 조합 N 개면 패킷은 N+1 개가 나간다.</summary>
+    class function BuildKeyboardKey(const ABinding: TKeyBinding; ALayer: Byte;
+      AKeyNum: Byte): TArray<TKBPacket>; static;
+    /// <summary>레이어 전환 패킷(0xA1)을 만든다.</summary>
+    class function BuildLayerSwitch(ALayer: Byte): TKBPacket; static;
+    /// <summary>멀티미디어 키 패킷 하나를 만든다.</summary>
+    /// <remarks>
+    /// 멀티미디어는 순번·헤더 개념이 없고 패킷 하나로 끝난다. Consumer Page usage 코드가
+    /// [2] 자리에 들어간다. 근거는 설계 스펙 2.4.1 절.
+    /// </remarks>
+    class function BuildMediaKey(const ABinding: TKeyBinding; ALayer: Byte;
+      AKeyNum: Byte): TKBPacket; static;
+    /// <summary>마우스 동작 패킷 하나를 만든다.</summary>
+    /// <remarks>
+    /// 마우스도 패킷 하나로 끝나며, [2]~[5] 가 표준 HID 마우스 리포트(버튼/X/Y/휠)다.
+    /// 바인딩의 Code 는 MOUSE_* 내부 식별자이며 여기서 실제 바이트로 펼친다.
+    /// 근거는 설계 스펙 2.4.1 절.
+    /// </remarks>
+    class function BuildMouseKey(const ABinding: TKeyBinding; ALayer: Byte;
+      AKeyNum: Byte): TKBPacket; static;
     /// <summary>핑 패킷(0x00 0x00)을 만든다.</summary>
     class function BuildPing: TKBPacket; static;
   end;
 
 implementation
+
+{$REGION 'uses'}
+uses
+  MiniKB.KeyCodes;
+{$ENDREGION}
 
 {$REGION 'TMiniKBProtocol'}
 class function TMiniKBProtocol.BuildAll(const AProfile: TProfile;
@@ -85,6 +111,21 @@ begin
 end;
 
 class function TMiniKBProtocol.BuildKey(const ABinding: TKeyBinding; ALayer: Byte;
+  AKeyNum: Byte): TArray<TKBPacket>;
+begin
+  // Download_Click 의 IL 은 키타입 니블에 따라 완전히 다른 네 경로로 갈라진다 — 순번·헤더
+  // 개념은 키보드에만 있다. 근거는 설계 스펙 2.4.1 절.
+  case ABinding.ActionType of
+    katMedia:
+      Result := [BuildMediaKey(ABinding, ALayer, AKeyNum)];
+    katMouse:
+      Result := [BuildMouseKey(ABinding, ALayer, AKeyNum)];
+  else
+    Result := BuildKeyboardKey(ABinding, ALayer, AKeyNum);
+  end;
+end;
+
+class function TMiniKBProtocol.BuildKeyboardKey(const ABinding: TKeyBinding; ALayer: Byte;
   AKeyNum: Byte): TArray<TKBPacket>;
 begin
   Result := [];
@@ -143,6 +184,49 @@ begin
   else
   begin
     Result.Data[1] := ALayer;
+  end;
+end;
+
+class function TMiniKBProtocol.BuildMediaKey(const ABinding: TKeyBinding; ALayer: Byte;
+  AKeyNum: Byte): TKBPacket;
+begin
+  FillChar(Result, SizeOf(Result), 0);
+  Result.Data[0] := AKeyNum;
+  Result.Data[1] := (ALayer shl 4) or ABinding.ActionType.ToProtocolCode;
+
+  // 방어적 처리 — BuildAll 은 단계가 있을 때만 부르지만, 멀티미디어는 애초에 단계가
+  // 하나뿐이므로 첫 단계만 쓰고 나머지는 무시한다.
+  if Length(ABinding.Steps) > 0 then
+  begin
+    Result.Data[2] := ABinding.Steps[0].Code;
+  end;
+end;
+
+class function TMiniKBProtocol.BuildMouseKey(const ABinding: TKeyBinding; ALayer: Byte;
+  AKeyNum: Byte): TKBPacket;
+begin
+  FillChar(Result, SizeOf(Result), 0);
+  Result.Data[0] := AKeyNum;
+  Result.Data[1] := (ALayer shl 4) or ABinding.ActionType.ToProtocolCode;
+
+  if Length(ABinding.Steps) = 0 then
+  begin
+    Exit;
+  end;
+
+  // 방어적 처리 — 마우스도 단계가 하나뿐이므로 첫 단계만 쓴다. Code 는 MOUSE_* 내부
+  // 식별자이며 여기서 표준 HID 마우스 리포트([2]=버튼비트 [3]=X [4]=Y [5]=휠)로 펼친다.
+  case ABinding.Steps[0].Code of
+    MOUSE_LEFT:
+      Result.Data[2] := 1;
+    MOUSE_RIGHT:
+      Result.Data[2] := 2;
+    MOUSE_MIDDLE:
+      Result.Data[2] := 4;
+    MOUSE_WHEEL_UP:
+      Result.Data[5] := 1;
+    MOUSE_WHEEL_DOWN:
+      Result.Data[5] := $FF;
   end;
 end;
 

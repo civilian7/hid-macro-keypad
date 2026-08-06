@@ -147,6 +147,7 @@
         #$BA40#$D2F0#$BBF8#$B514#$C5B4
         #$B9C8#$C6B0#$C2A4)
       TabOrder = 0
+      OnClick = rgActionTypeClick
     end
     object lstSteps: TListBox
       Left = 8
@@ -193,6 +194,7 @@
       Anchors = [akLeft, akTop, akRight, akBottom]
       ItemHeight = 15
       TabOrder = 5
+      OnDblClick = lstCodesDblClick
     end
   end
   object pnlCenter: TPanel

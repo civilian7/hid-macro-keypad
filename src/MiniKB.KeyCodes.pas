@@ -13,6 +13,16 @@ const
   MOD_ALT = $04;
   MOD_WIN = $08;
 
+  /// <summary>마우스 동작 내부 식별자. `TKeyStep.Code` 에 저장되는 값이며, 장치가 받는
+  /// 바이트와 다르다 — 버튼은 패킷 [2]에 비트 값을, 휠은 [5]에 부호값을 쓰는 등 동작마다
+  /// 실제로 채워지는 패킷 자리가 다르기 때문이다. 4바이트 HID 마우스 리포트로 펼치는 변환은
+  /// `MiniKB.Protocol.TMiniKBProtocol.BuildMouseKey` 가 담당한다. 근거는 설계 스펙 2.4.1 절.</summary>
+  MOUSE_LEFT = 1;
+  MOUSE_RIGHT = 2;
+  MOUSE_MIDDLE = 3;
+  MOUSE_WHEEL_UP = 4;
+  MOUSE_WHEEL_DOWN = 5;
+
 type
   /// <summary>키코드 하나와 그 표시 이름의 쌍.</summary>
   TKeyCodeEntry = record
@@ -84,15 +94,15 @@ class function TKeyCodes.MediaEntries: TArray<TKeyCodeEntry>;
   end;
 
 begin
-  // 코드값은 Task 7 에서 실장치로 확정한다. 여기서는 원본 앱이 사용한 값을 쓴다.
+  // Consumer Page(0x0C) usage ID. ReportID 3 세대 기준 원본 앱 IL 재분석으로 확정한 값이다
+  // (설계 스펙 2.4.1 절). 정지($B7)는 원본 앱 UI에도 없어 여기서도 넣지 않는다.
   Result := [
-    E($01, '재생/일시정지'),
-    E($02, '다음 곡'),
-    E($03, '이전 곡'),
-    E($04, '정지'),
-    E($05, '음소거'),
-    E($06, '볼륨 증가'),
-    E($07, '볼륨 감소')
+    E($CD, '재생/일시정지'),
+    E($B6, '이전 곡'),
+    E($B5, '다음 곡'),
+    E($E2, '음소거'),
+    E($E9, '볼륨 증가'),
+    E($EA, '볼륨 감소')
   ];
 end;
 
@@ -105,12 +115,15 @@ class function TKeyCodes.MouseEntries: TArray<TKeyCodeEntry>;
   end;
 
 begin
+  // Code 는 장치가 받는 바이트가 아니라 MOUSE_* 내부 식별자다. 버튼과 휠은 실제 패킷에서
+  // 서로 다른 자리를 쓰므로 코드값 하나로 표현할 수 없다 — 4바이트 HID 마우스 리포트로의
+  // 변환은 MiniKB.Protocol.TMiniKBProtocol.BuildMouseKey 가 담당한다 (설계 스펙 2.4.1 절).
   Result := [
-    E($01, '왼쪽 버튼'),
-    E($02, '오른쪽 버튼'),
-    E($03, '가운데 버튼'),
-    E($04, '휠 위로'),
-    E($05, '휠 아래로')
+    E(MOUSE_LEFT, '왼쪽 버튼'),
+    E(MOUSE_RIGHT, '오른쪽 버튼'),
+    E(MOUSE_MIDDLE, '가운데 버튼'),
+    E(MOUSE_WHEEL_UP, '휠 위로'),
+    E(MOUSE_WHEEL_DOWN, '휠 아래로')
   ];
 end;
 

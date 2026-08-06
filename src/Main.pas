@@ -68,7 +68,9 @@ type
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
+    procedure lstCodesDblClick(Sender: TObject);
     procedure lstProfilesClick(Sender: TObject);
+    procedure rgActionTypeClick(Sender: TObject);
   private
     // 이 장치는 레이어별 저장소가 분리돼 있지 않다(실측 확인 — 설계 스펙 8.6절).
     // 프로토콜/모델 계층은 레이어 개념을 유지하므로 필드는 남겨두되 항상 1로 고정한다.
@@ -576,6 +578,38 @@ begin
   memoLog.Lines.Add(AText);
 end;
 
+procedure TfrmMain.lstCodesDblClick(Sender: TObject);
+begin
+  if (FSelectedKeyNum = 0) or (lstCodes.ItemIndex < 0) then
+  begin
+    Exit;
+  end;
+
+  var LType := TKeyActionType(rgActionType.ItemIndex);
+  var LEntries := EntriesOf(LType);
+  var LCode := LEntries[lstCodes.ItemIndex].Code;
+
+  var LBinding := FProfile.Binding[FCurrentLayer, FSelectedKeyNum];
+  if not Assigned(LBinding) then
+  begin
+    LBinding := TKeyBinding.Create;
+    LBinding.ActionType := LType;
+    FProfile.SetBinding(FCurrentLayer, FSelectedKeyNum, LBinding);
+  end;
+
+  if LType in [katMedia, katMouse] then
+  begin
+    // 멀티미디어·마우스는 단계가 하나뿐이므로 새로 고른 코드가 기존 단계를 덮어쓴다
+    LBinding.ClearSteps;
+  end;
+
+  LBinding.AddStep(0, LCode);
+
+  RefreshEditor;
+  RefreshKeypad;
+  MarkDirty;
+end;
+
 procedure TfrmMain.lstProfilesClick(Sender: TObject);
 begin
   if lstProfiles.ItemIndex < 0 then
@@ -619,6 +653,9 @@ begin
 end;
 
 procedure TfrmMain.RefreshEditor;
+const
+  // 멀티미디어·마우스는 단계가 하나뿐이라 MAX_KEY_STEPS(5) 표시가 어색하다 — 별도 상한 표시
+  SINGLE_STEP_MAX = 1;
 begin
   var LStepCount := 0;
 
@@ -626,52 +663,72 @@ begin
   begin
     lblSelected.Caption := '선택: 없음';
     lstSteps.Items.Clear;
+    lstCodes.Items.Clear;
     lblSteps.Caption := Format('매크로 단계 (%d/%d)', [LStepCount, MAX_KEY_STEPS]);
+    btnCapture.Enabled := False;
     btnAddStep.Enabled := False;
     Exit;
   end;
 
   var LBinding := FProfile.Binding[FCurrentLayer, FSelectedKeyNum];
+  var LType := katKeyboard;
 
   lblSelected.Caption := Format('선택: %s', [CaptionOfKey(FSelectedKeyNum)]);
+
+  // katLED 는 키 단위 동작이 아니어서 라디오 항목에 없다 — 범위를 벗어나면 키보드로 본다
+  if Assigned(LBinding) and (Ord(LBinding.ActionType) < rgActionType.Items.Count) then
+  begin
+    LType := LBinding.ActionType;
+  end;
+
+  rgActionType.ItemIndex := Ord(LType);
+
   lstSteps.Items.BeginUpdate;
   try
     lstSteps.Items.Clear;
 
-    if not Assigned(LBinding) then
+    if Assigned(LBinding) then
     begin
-      rgActionType.ItemIndex := 0;
-      lblSteps.Caption := Format('매크로 단계 (%d/%d)', [LStepCount, MAX_KEY_STEPS]);
-      btnAddStep.Enabled := False;
-      Exit;
-    end;
+      LStepCount := Length(LBinding.Steps);
 
-    // katLED 는 키 단위 동작이 아니어서 라디오 항목에 없다 — 범위를 벗어나면 키보드로 본다
-    if Ord(LBinding.ActionType) < rgActionType.Items.Count then
-    begin
-      rgActionType.ItemIndex := Ord(LBinding.ActionType);
-    end
-    else
-    begin
-      rgActionType.ItemIndex := 0;
-    end;
-
-    LStepCount := Length(LBinding.Steps);
-
-    for var I := 0 to High(LBinding.Steps) do
-    begin
-      lstSteps.Items.Add(Format('%d  %s%s', [
-        I + 1,
-        TKeyCodes.ModsToString(LBinding.Steps[I].Mods),
-        TKeyCodes.NameOf(EntriesOf(LBinding.ActionType), LBinding.Steps[I].Code)]));
+      for var I := 0 to High(LBinding.Steps) do
+      begin
+        lstSteps.Items.Add(Format('%d  %s%s', [
+          I + 1,
+          TKeyCodes.ModsToString(LBinding.Steps[I].Mods),
+          TKeyCodes.NameOf(EntriesOf(LBinding.ActionType), LBinding.Steps[I].Code)]));
+      end;
     end;
   finally
     lstSteps.Items.EndUpdate;
   end;
 
-  // 단계 추가는 매크로 전용 — 최대치에 도달하면 더 늘릴 수 없다는 것을 캡션과 버튼 상태로 알린다
-  lblSteps.Caption := Format('매크로 단계 (%d/%d)', [LStepCount, MAX_KEY_STEPS]);
-  btnAddStep.Enabled := LStepCount < MAX_KEY_STEPS;
+  lstCodes.Items.BeginUpdate;
+  try
+    lstCodes.Items.Clear;
+
+    for var LEntry in EntriesOf(LType) do
+    begin
+      lstCodes.Items.Add(LEntry.Name);
+    end;
+  finally
+    lstCodes.Items.EndUpdate;
+  end;
+
+  if LType = katKeyboard then
+  begin
+    // 단계 추가는 매크로 전용 — 최대치에 도달하면 더 늘릴 수 없다는 것을 캡션과 버튼 상태로 알린다
+    lblSteps.Caption := Format('매크로 단계 (%d/%d)', [LStepCount, MAX_KEY_STEPS]);
+    btnCapture.Enabled := True;
+    btnAddStep.Enabled := LStepCount < MAX_KEY_STEPS;
+  end
+  else
+  begin
+    // 멀티미디어·마우스는 키보드로 누를 수 없어 캡처가 불가능하다 — lstCodes 에서만 고른다
+    lblSteps.Caption := Format('선택된 동작 (%d/%d)', [LStepCount, SINGLE_STEP_MAX]);
+    btnCapture.Enabled := False;
+    btnAddStep.Enabled := False;
+  end;
 end;
 
 procedure TfrmMain.RefreshKeypad;
@@ -711,6 +768,42 @@ begin
     end;
   finally
     lstProfiles.Items.EndUpdate;
+  end;
+end;
+
+procedure TfrmMain.rgActionTypeClick(Sender: TObject);
+begin
+  if FSelectedKeyNum = 0 then
+  begin
+    Exit;
+  end;
+
+  var LNewType := TKeyActionType(rgActionType.ItemIndex);
+  var LBinding := FProfile.Binding[FCurrentLayer, FSelectedKeyNum];
+  var LChanged := False;
+
+  if not Assigned(LBinding) then
+  begin
+    LBinding := TKeyBinding.Create;
+    LBinding.ActionType := LNewType;
+    FProfile.SetBinding(FCurrentLayer, FSelectedKeyNum, LBinding);
+    LChanged := True;
+  end
+  else
+  if LBinding.ActionType <> LNewType then
+  begin
+    // 타입이 바뀌면 기존 단계는 의미가 없다 — 지운다
+    LBinding.ActionType := LNewType;
+    LBinding.ClearSteps;
+    LChanged := True;
+  end;
+
+  RefreshEditor;
+  RefreshKeypad;
+
+  if LChanged then
+  begin
+    MarkDirty;
   end;
 end;
 
