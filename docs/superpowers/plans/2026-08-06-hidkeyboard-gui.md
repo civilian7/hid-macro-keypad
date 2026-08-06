@@ -2438,6 +2438,9 @@ begin
   btnCapture.Caption := '조합을 누르세요…';
   btnCapture.Enabled := False;
 
+  // Start 가 실패하면(SetWindowsHookEx 실패) 예외가 나가면서 버튼이 비활성인 채로
+  // 남는다. 아래 try/except 가 그 경우 버튼을 되돌린다.
+  try
   TKeyCapture.Start(
     procedure(AResult: TCaptureResult)
     begin
