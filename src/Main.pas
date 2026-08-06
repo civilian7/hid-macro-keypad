@@ -6,43 +6,95 @@ interface
 uses
   System.SysUtils,
   System.Classes,
+  System.Generics.Collections,
   Winapi.Windows,
   Winapi.Messages,
   Vcl.Controls,
   Vcl.Forms,
   Vcl.StdCtrls,
+  Vcl.ExtCtrls,
+  Vcl.ComCtrls,
+  Vcl.Buttons,
   MiniKB.Types,
   MiniKB.HID,
+  MiniKB.KeyCodes,
   MiniKB.Model;
 {$ENDREGION}
 
 type
+  /// <summary>메인 화면. 프로파일 목록·키패드·편집 패널·장치 조작을 한 화면에 묶는다.</summary>
   TfrmMain = class(TForm)
     btnApply: TButton;
+    btnCapture: TButton;
+    btnCloneProfile: TButton;
     btnConnect: TButton;
-    btnDryRun: TButton;
+    btnDeleteProfile: TButton;
     btnFlash: TButton;
-    btnProbe: TButton;
+    btnNewProfile: TButton;
+    btnRemoveStep: TButton;
+    btnRenameProfile: TButton;
+    btnToggleLog: TButton;
     chkDryRun: TCheckBox;
+    lblCodes: TLabel;
+    lblProfiles: TLabel;
+    lblSelected: TLabel;
     lblStatus: TLabel;
+    lblSteps: TLabel;
+    lstCodes: TListBox;
+    lstProfiles: TListBox;
+    lstSteps: TListBox;
     memoLog: TMemo;
+    pgLayers: TTabControl;
+    pnlCenter: TPanel;
+    pnlDevice: TPanel;
+    pnlEditor: TPanel;
+    pnlKeypad: TPanel;
+    pnlLog: TPanel;
+    pnlProfiles: TPanel;
+    rgActionType: TRadioGroup;
+    splEditor: TSplitter;
+    splProfiles: TSplitter;
+    procedure btnApplyClick(Sender: TObject);
+    procedure btnCloneProfileClick(Sender: TObject);
+    procedure btnConnectClick(Sender: TObject);
+    procedure btnDeleteProfileClick(Sender: TObject);
+    procedure btnFlashClick(Sender: TObject);
+    procedure btnNewProfileClick(Sender: TObject);
+    procedure btnRenameProfileClick(Sender: TObject);
+    procedure btnToggleLogClick(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
-    procedure btnApplyClick(Sender: TObject);
-    procedure btnConnectClick(Sender: TObject);
-    procedure btnDryRunClick(Sender: TObject);
-    procedure btnFlashClick(Sender: TObject);
-    procedure btnProbeClick(Sender: TObject);
+    procedure lstProfilesClick(Sender: TObject);
   private
+    FCurrentLayer: Byte;
     FDevice: TMiniKBDevice;
+    FDirty: Boolean;
+    FKeyButtons: TDictionary<Byte, TSpeedButton>;
+    FLogExpanded: Boolean;
     FProfile: TProfile;
+    FSelectedKeyNum: Byte;
+    function  AskProfileName(const ACaption: string; const ADefault: string;
+      out AName: string): Boolean;
+    procedure BuildKeypad;
+    function  CaptionOfKey(AKeyNum: Byte): string;
+    function  EntriesOf(AType: TKeyActionType): TArray<TKeyCodeEntry>;
+    procedure KeyButtonClick(Sender: TObject);
     procedure Log(const AText: string);
+    procedure RefreshEditor;
+    procedure RefreshKeypad;
+    procedure RefreshProfileList;
     procedure UpdateDeviceStatus;
+    procedure UpdateTitle;
+  protected
+    /// <summary>편집 내용을 파일에 저장하고 "장치에 아직 반영되지 않음" 표시를 켠다.</summary>
+    /// <remarks>제목의 * 는 파일 미저장이 아니라 장치 미반영을 뜻한다. 그래서 플래시 버튼을
+    /// 잠근다 — 이 상태로 구우면 이전에 적용된 내용이 구워지기 때문이다.</remarks>
+    procedure MarkDirty;
   public
     /// <summary>패킷 목록을 순서대로 장치에 전송한다. 드라이런이면 로그만 남기고 전송하지 않는다.</summary>
     /// <param name="APackets">전송할 패킷 배열</param>
     /// <returns>모두 성공하면 True. 하나라도 실패하면 그 지점에서 즉시 중단하고 False</returns>
-    function SendPackets(const APackets: TArray<TKBPacket>): Boolean;
+    function  SendPackets(const APackets: TArray<TKBPacket>): Boolean;
   end;
 
 var
@@ -54,13 +106,54 @@ implementation
 
 {$REGION 'uses'}
 uses
+  System.IOUtils,
+  System.UITypes,
+  Vcl.Dialogs,
   SCLog,
-  MiniKB.KeyCodes,
   MiniKB.Layout,
+  MiniKB.Profile,
   MiniKB.Protocol;
 {$ENDREGION}
 
+const
+  // 첫 실행에서 편집 대상이 없으면 곤란하므로 이 이름으로 하나 만들어 둔다
+  DEFAULT_PROFILE_NAME = '기본';
+
+  // 로그 패널 높이 — 96DPI 기준 논리값
+  LOG_HEIGHT_EXPANDED = 160;
+  LOG_HEIGHT_COLLAPSED = 36;
+
 {$REGION 'TfrmMain'}
+function TfrmMain.AskProfileName(const ACaption: string; const ADefault: string;
+  out AName: string): Boolean;
+begin
+  Result := False;
+  AName := InputBox(ACaption, '프로파일 이름', ADefault).Trim;
+
+  if AName.IsEmpty then
+  begin
+    Exit;
+  end;
+
+  for var LChar in TPath.GetInvalidFileNameChars do
+  begin
+    if AName.Contains(LChar) then
+    begin
+      MessageDlg(Format('이름에 사용할 수 없는 문자가 있습니다: %s', [LChar]),
+        mtWarning, [mbOK], 0);
+      Exit;
+    end;
+  end;
+
+  if TProfileStore.Exists(AName) then
+  begin
+    MessageDlg(Format('"%s" 은(는) 이미 있습니다', [AName]), mtWarning, [mbOK], 0);
+    Exit;
+  end;
+
+  Result := True;
+end;
+
 procedure TfrmMain.btnApplyClick(Sender: TObject);
 begin
   if not chkDryRun.Checked and not FDevice.IsConnected then
@@ -77,8 +170,33 @@ begin
   if SendPackets(LPackets) then
   begin
     Log('적용 완료 (휘발성 — 플래시에 저장하려면 [장치에 저장])');
+
+    // 편집 내용이 장치에 올라갔으므로 제목의 * 를 지우고 플래시를 연다
+    FDirty := False;
+    UpdateTitle;
     btnFlash.Enabled := not chkDryRun.Checked;
   end;
+end;
+
+procedure TfrmMain.btnCloneProfileClick(Sender: TObject);
+begin
+  if lstProfiles.ItemIndex < 0 then
+  begin
+    Exit;
+  end;
+
+  var LName := '';
+  if not AskProfileName('프로파일 복제', FProfile.Name + ' 사본', LName) then
+  begin
+    Exit;
+  end;
+
+  var LOldName := FProfile.Name;
+  FProfile.Name := LName;
+  TProfileStore.Save(FProfile);
+  FProfile.Name := LOldName;
+
+  RefreshProfileList;
 end;
 
 procedure TfrmMain.btnConnectClick(Sender: TObject);
@@ -96,29 +214,30 @@ begin
   UpdateDeviceStatus;
 end;
 
-procedure TfrmMain.btnDryRunClick(Sender: TObject);
+procedure TfrmMain.btnDeleteProfileClick(Sender: TObject);
 begin
-  var LProfile := TProfile.Create;
-  try
-    var LBinding := TKeyBinding.Create;
-    LBinding.ActionType := katKeyboard;
-    LBinding.AddStep(MOD_CTRL or MOD_SHIFT, $16);  // Ctrl+Shift+S
-    LProfile.SetBinding(1, 1, LBinding);
+  if lstProfiles.ItemIndex < 0 then
+  begin
+    Exit;
+  end;
 
-    var LPackets := TMiniKBProtocol.BuildAll(LProfile, [1, 2, 3, 4, 5, 6, 13, 14, 15]);
+  var LName := lstProfiles.Items[lstProfiles.ItemIndex];
 
-    memoLog.Lines.BeginUpdate;
-    try
-      Log(Format('--- 드라이런: 패킷 %d 개 ---', [Length(LPackets)]));
-      for var LPacket in LPackets do
-      begin
-        Log(LPacket.ToHexString);
-      end;
-    finally
-      memoLog.Lines.EndUpdate;
-    end;
-  finally
-    LProfile.Free;
+  if MessageDlg(Format('"%s" 을(를) 삭제할까요?', [LName]),
+    mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+  begin
+    Exit;
+  end;
+
+  TProfileStore.Delete(LName);
+  RefreshProfileList;
+
+  // 지운 것이 편집 중이던 프로파일이면 남은 것 중 하나를 골라 편집 대상을 유지한다
+  if Assigned(FProfile) and SameText(LName, FProfile.Name)
+    and (lstProfiles.Items.Count > 0) then
+  begin
+    lstProfiles.ItemIndex := 0;
+    lstProfilesClick(nil);
   end;
 end;
 
@@ -139,40 +258,329 @@ begin
   end;
 end;
 
-procedure TfrmMain.btnProbeClick(Sender: TObject);
-const
-  // F13 ~ F18 — 평소 쓰지 않는 키라 어느 물리 키가 눌렸는지 구별하기 좋다
-  PROBE_CODES: array[0..5] of Byte = ($68, $69, $6A, $6B, $6C, $6D);
+procedure TfrmMain.btnNewProfileClick(Sender: TObject);
 begin
-  FProfile.ClearAll;
-
-  for var I := 0 to High(PROBE_CODES) do
+  var LName := '';
+  if not AskProfileName('새 프로파일', '새 프로파일', LName) then
   begin
-    var LBinding := TKeyBinding.Create;
-    LBinding.ActionType := katKeyboard;
-    LBinding.AddStep(0, PROBE_CODES[I]);
-    FProfile.SetBinding(1, I + 1, LBinding);
+    Exit;
   end;
 
-  Log('실측 매핑 준비 완료 — 키 1~6 에 F13~F18. [적용] 후 [장치에 저장] 하세요');
+  var LProfile := TProfile.Create;
+  try
+    LProfile.Name := LName;
+    TProfileStore.Save(LProfile);
+  finally
+    LProfile.Free;
+  end;
+
+  RefreshProfileList;
+  lstProfiles.ItemIndex := lstProfiles.Items.IndexOf(LName);
+  lstProfilesClick(nil);
+end;
+
+procedure TfrmMain.btnRenameProfileClick(Sender: TObject);
+begin
+  if lstProfiles.ItemIndex < 0 then
+  begin
+    Exit;
+  end;
+
+  var LOldName := FProfile.Name;
+  var LName := '';
+  if not AskProfileName('이름 변경', LOldName, LName) then
+  begin
+    Exit;
+  end;
+
+  FProfile.Name := LName;
+  TProfileStore.Save(FProfile);
+  TProfileStore.Delete(LOldName);
+
+  RefreshProfileList;
+  lstProfiles.ItemIndex := lstProfiles.Items.IndexOf(LName);
+  UpdateTitle;
+end;
+
+procedure TfrmMain.btnToggleLogClick(Sender: TObject);
+begin
+  FLogExpanded := not FLogExpanded;
+
+  if FLogExpanded then
+  begin
+    pnlLog.Height := MulDiv(LOG_HEIGHT_EXPANDED, CurrentPPI, 96);
+    btnToggleLog.Caption := '로그 접기';
+  end
+  else
+  begin
+    pnlLog.Height := MulDiv(LOG_HEIGHT_COLLAPSED, CurrentPPI, 96);
+    btnToggleLog.Caption := '로그 펼치기';
+  end;
+end;
+
+procedure TfrmMain.BuildKeypad;
+const
+  BTN_W = 64;   // 96DPI 기준 논리값
+  BTN_H = 48;
+  GAP = 6;
+begin
+  for var I := pnlKeypad.ControlCount - 1 downto 0 do
+  begin
+    pnlKeypad.Controls[I].Free;
+  end;
+
+  FKeyButtons.Clear;
+
+  for var LSlot in TMiniKBLayout.SlotsOf(FProfile.LayoutID) do
+  begin
+    var LButton := TSpeedButton.Create(Self);
+    LButton.Parent := pnlKeypad;          // Parent 먼저
+    LButton.GroupIndex := 1;
+    LButton.Tag := LSlot.KeyNum;
+    LButton.Caption := LSlot.Caption;
+    LButton.ShowHint := True;
+    LButton.OnClick := KeyButtonClick;
+    LButton.SetBounds(
+      MulDiv(GAP + LSlot.Col * (BTN_W + GAP), CurrentPPI, 96),
+      MulDiv(GAP + LSlot.Row * (BTN_H + GAP), CurrentPPI, 96),
+      MulDiv(BTN_W, CurrentPPI, 96),
+      MulDiv(BTN_H, CurrentPPI, 96));
+
+    FKeyButtons.Add(LSlot.KeyNum, LButton);
+  end;
+
+  // 선택된 키가 이 배치에 없으면 첫 키를 고른다 — 편집 대상이 항상 하나는 있게 한다
+  if not FKeyButtons.ContainsKey(FSelectedKeyNum) then
+  begin
+    FSelectedKeyNum := 0;
+
+    var LSlots := TMiniKBLayout.SlotsOf(FProfile.LayoutID);
+    if Length(LSlots) > 0 then
+    begin
+      FSelectedKeyNum := LSlots[0].KeyNum;
+    end;
+  end;
+
+  var LSelected: TSpeedButton;
+  if FKeyButtons.TryGetValue(FSelectedKeyNum, LSelected) then
+  begin
+    LSelected.Down := True;
+  end;
+
+  RefreshKeypad;
+end;
+
+function TfrmMain.CaptionOfKey(AKeyNum: Byte): string;
+begin
+  for var LSlot in TMiniKBLayout.SlotsOf(FProfile.LayoutID) do
+  begin
+    if LSlot.KeyNum = AKeyNum then
+    begin
+      Exit(LSlot.Caption);
+    end;
+  end;
+
+  Result := Format('KEY%d', [AKeyNum]);
+end;
+
+function TfrmMain.EntriesOf(AType: TKeyActionType): TArray<TKeyCodeEntry>;
+begin
+  case AType of
+    katMedia:
+      Result := TKeyCodes.MediaEntries;
+    katMouse:
+      Result := TKeyCodes.MouseEntries;
+  else
+    Result := TKeyCodes.KeyboardEntries;
+  end;
 end;
 
 procedure TfrmMain.FormCreate(Sender: TObject);
 begin
   FDevice := TMiniKBDevice.Create;
-  FProfile := TProfile.Create;
+  FKeyButtons := TDictionary<Byte, TSpeedButton>.Create;
+  FCurrentLayer := 1;
+  FSelectedKeyNum := 0;
+  FDirty := False;
+  FLogExpanded := True;
+
+  RefreshProfileList;
+
+  // 프로파일이 하나도 없는 첫 실행이면 기본 프로파일을 만들어 둔다
+  if lstProfiles.Items.Count = 0 then
+  begin
+    var LProfile := TProfile.Create;
+    try
+      LProfile.Name := DEFAULT_PROFILE_NAME;
+      TProfileStore.Save(LProfile);
+    finally
+      LProfile.Free;
+    end;
+
+    RefreshProfileList;
+  end;
+
+  if lstProfiles.Items.Count > 0 then
+  begin
+    lstProfiles.ItemIndex := 0;
+    lstProfilesClick(nil);
+  end;
+
+  // 목록이 비었거나 로드에 실패했으면 빈 프로파일로라도 편집을 시작한다
+  if not Assigned(FProfile) then
+  begin
+    FProfile := TProfile.Create;
+    UpdateTitle;
+    BuildKeypad;
+    RefreshEditor;
+  end;
+
   UpdateDeviceStatus;
 end;
 
 procedure TfrmMain.FormDestroy(Sender: TObject);
 begin
+  // 버튼의 소유자는 폼이므로 딕셔너리는 참조만 버린다
+  FreeAndNil(FKeyButtons);
   FreeAndNil(FProfile);
   FreeAndNil(FDevice);
+end;
+
+procedure TfrmMain.KeyButtonClick(Sender: TObject);
+begin
+  FSelectedKeyNum := Byte(TComponent(Sender).Tag);
+  RefreshEditor;
 end;
 
 procedure TfrmMain.Log(const AText: string);
 begin
   memoLog.Lines.Add(AText);
+end;
+
+procedure TfrmMain.lstProfilesClick(Sender: TObject);
+begin
+  if lstProfiles.ItemIndex < 0 then
+  begin
+    Exit;
+  end;
+
+  var LName := lstProfiles.Items[lstProfiles.ItemIndex];
+
+  try
+    var LLoaded := TProfileStore.Load(LName);
+    FreeAndNil(FProfile);
+    FProfile := LLoaded;
+  except
+    on E: EProfileLoadError do
+    begin
+      TSCLog.Instance.Error(Format('프로파일 로드 실패: %s (%s)', [LName, E.Message]), 'PROFILE');
+      Log(Format('"%s" 을(를) 읽을 수 없어 목록에서 제외합니다', [LName]));
+      lstProfiles.Items.Delete(lstProfiles.ItemIndex);
+      Exit;
+    end;
+  end;
+
+  // 새로 연 프로파일은 아직 장치에 올라가지 않았다
+  FDirty := False;
+  btnFlash.Enabled := False;
+  UpdateTitle;
+
+  BuildKeypad;
+  RefreshEditor;
+end;
+
+procedure TfrmMain.MarkDirty;
+begin
+  FDirty := True;
+  btnFlash.Enabled := False;
+  UpdateTitle;
+
+  // 편집 내용은 즉시 파일에 저장한다. 별도의 저장 버튼을 두지 않는다.
+  TProfileStore.Save(FProfile);
+end;
+
+procedure TfrmMain.RefreshEditor;
+begin
+  if not Assigned(FProfile) or (FSelectedKeyNum = 0) then
+  begin
+    lblSelected.Caption := '선택: 없음';
+    lstSteps.Items.Clear;
+    Exit;
+  end;
+
+  var LBinding := FProfile.Binding[FCurrentLayer, FSelectedKeyNum];
+
+  lblSelected.Caption := Format('선택: %s', [CaptionOfKey(FSelectedKeyNum)]);
+  lstSteps.Items.BeginUpdate;
+  try
+    lstSteps.Items.Clear;
+
+    if not Assigned(LBinding) then
+    begin
+      rgActionType.ItemIndex := 0;
+      Exit;
+    end;
+
+    // katLED 는 키 단위 동작이 아니어서 라디오 항목에 없다 — 범위를 벗어나면 키보드로 본다
+    if Ord(LBinding.ActionType) < rgActionType.Items.Count then
+    begin
+      rgActionType.ItemIndex := Ord(LBinding.ActionType);
+    end
+    else
+    begin
+      rgActionType.ItemIndex := 0;
+    end;
+
+    for var I := 0 to High(LBinding.Steps) do
+    begin
+      lstSteps.Items.Add(Format('%d  %s%s', [
+        I + 1,
+        TKeyCodes.ModsToString(LBinding.Steps[I].Mods),
+        TKeyCodes.NameOf(EntriesOf(LBinding.ActionType), LBinding.Steps[I].Code)]));
+    end;
+  finally
+    lstSteps.Items.EndUpdate;
+  end;
+end;
+
+procedure TfrmMain.RefreshKeypad;
+begin
+  for var LPair in FKeyButtons do
+  begin
+    var LCaption := CaptionOfKey(LPair.Key);
+    var LBinding := FProfile.Binding[FCurrentLayer, LPair.Key];
+
+    if Assigned(LBinding) and (Length(LBinding.Steps) > 0) then
+    begin
+      LCaption := LCaption + sLineBreak
+        + TKeyCodes.ModsToString(LBinding.Steps[0].Mods)
+        + TKeyCodes.NameOf(EntriesOf(LBinding.ActionType), LBinding.Steps[0].Code);
+
+      if Length(LBinding.Steps) > 1 then
+      begin
+        LCaption := LCaption + Format(' (+%d)', [Length(LBinding.Steps) - 1]);
+      end;
+    end;
+
+    LPair.Value.Caption := LCaption;
+    // 버튼이 좁아 잘릴 수 있으므로 전체 내용을 힌트로도 보여준다
+    LPair.Value.Hint := StringReplace(LCaption, sLineBreak, ' — ', [rfReplaceAll]);
+  end;
+end;
+
+procedure TfrmMain.RefreshProfileList;
+begin
+  lstProfiles.Items.BeginUpdate;
+  try
+    lstProfiles.Items.Clear;
+
+    for var LName in TProfileStore.List do
+    begin
+      lstProfiles.Items.Add(LName);
+    end;
+  finally
+    lstProfiles.Items.EndUpdate;
+  end;
 end;
 
 function TfrmMain.SendPackets(const APackets: TArray<TKBPacket>): Boolean;
@@ -212,6 +620,25 @@ begin
   else
   begin
     lblStatus.Caption := '연결 안 됨';
+  end;
+end;
+
+procedure TfrmMain.UpdateTitle;
+begin
+  var LName := '';
+  if Assigned(FProfile) then
+  begin
+    LName := FProfile.Name;
+  end;
+
+  // * 는 "파일 미저장"이 아니라 "장치에 아직 반영되지 않음"을 뜻한다
+  if FDirty then
+  begin
+    Caption := Format('HIDKeyboard — %s *', [LName]);
+  end
+  else
+  begin
+    Caption := Format('HIDKeyboard — %s', [LName]);
   end;
 end;
 {$ENDREGION}
