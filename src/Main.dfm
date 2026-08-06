@@ -1,7 +1,7 @@
 ﻿object frmMain: TfrmMain
   Left = 0
   Top = 0
-  Caption = 'MiniKB HID #$C5F0#$ACB0'
+  Caption = 'MiniKB HID '#$C5F0#$ACB0
   ClientHeight = 392
   ClientWidth = 520
   Color = clBtnFace
@@ -20,14 +20,14 @@
     Top = 83
     Width = 65
     Height = 15
-    Caption = '#$C5F0#$ACB0 #$C548 #$B428'
+    Caption = #$C5F0#$ACB0' '#$C548' '#$B428
   end
   object btnConnect: TButton
     Left = 16
     Top = 16
     Width = 97
     Height = 25
-    Caption = '#$C5F0#$ACB0'
+    Caption = #$C5F0#$ACB0
     TabOrder = 0
     OnClick = btnConnectClick
   end
@@ -36,7 +36,7 @@
     Top = 16
     Width = 97
     Height = 25
-    Caption = '#$B4DC#$B77C#$C774#$B7F0'
+    Caption = #$B4DC#$B77C#$C774#$B7F0
     TabOrder = 1
     OnClick = btnDryRunClick
   end
@@ -45,7 +45,7 @@
     Top = 16
     Width = 97
     Height = 25
-    Caption = '#$C801#$C6A9'
+    Caption = #$C801#$C6A9
     TabOrder = 2
     OnClick = btnApplyClick
   end
@@ -54,7 +54,7 @@
     Top = 16
     Width = 97
     Height = 25
-    Caption = '#$C7A5#$CE58#$C5D0 #$C800#$C7A5'
+    Caption = #$C7A5#$CE58#$C5D0' '#$C800#$C7A5
     Enabled = False
     TabOrder = 3
     OnClick = btnFlashClick
@@ -64,7 +64,7 @@
     Top = 48
     Width = 97
     Height = 17
-    Caption = '#$B4DC#$B77C#$C774#$B7F0'
+    Caption = #$B4DC#$B77C#$C774#$B7F0
     TabOrder = 4
   end
   object btnProbe: TButton
@@ -72,7 +72,7 @@
     Top = 48
     Width = 305
     Height = 25
-    Caption = '#$C2E4#$CE21#$C6A9: #$D0A4 1~6 #$C5D0 F13~F18'
+    Caption = #$C2E4#$CE21#$C6A9': '#$D0A4' 1~6 '#$C5D0' F13~F18'
     TabOrder = 5
     OnClick = btnProbeClick
   end
