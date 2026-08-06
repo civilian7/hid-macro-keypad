@@ -8,7 +8,8 @@ uses
   MiniKB.KeyCodes in 'src\MiniKB.KeyCodes.pas',
   MiniKB.Model in 'src\MiniKB.Model.pas',
   MiniKB.Protocol in 'src\MiniKB.Protocol.pas',
-  MiniKB.Layout in 'src\MiniKB.Layout.pas';
+  MiniKB.Layout in 'src\MiniKB.Layout.pas',
+  MiniKB.Profile in 'src\MiniKB.Profile.pas';
 
 {$R *.res}
 
