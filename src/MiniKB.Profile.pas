@@ -89,9 +89,9 @@ begin
     raise EProfileLoadError.CreateFmt('프로파일 파일이 없습니다: %s', [LPath]);
   end;
 
-  var LRoot: TJSONObject;
+  var LValue: TJSONValue;
   try
-    LRoot := TJSONObject.ParseJSONValue(TFile.ReadAllText(LPath, TEncoding.UTF8)) as TJSONObject;
+    LValue := TJSONObject.ParseJSONValue(TFile.ReadAllText(LPath, TEncoding.UTF8));
   except
     on E: Exception do
     begin
@@ -100,10 +100,20 @@ begin
     end;
   end;
 
-  if not Assigned(LRoot) then
+  if not Assigned(LValue) then
   begin
     raise EProfileLoadError.CreateFmt('프로파일 JSON 파싱에 실패했습니다: %s', [LPath]);
   end;
+
+  // 최상위 값이 객체가 아니면(배열·문자열 등) 캐스팅할 수 없다 — 캐스팅 실패로 예외가
+  // 나가기 전에 파싱된 값부터 해제해 누수를 막는다
+  if not (LValue is TJSONObject) then
+  begin
+    LValue.Free;
+    raise EProfileLoadError.CreateFmt('프로파일 최상위 값이 객체가 아닙니다: %s', [LPath]);
+  end;
+
+  var LRoot := TJSONObject(LValue);
 
   try
     Result := TProfile.Create;

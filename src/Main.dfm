@@ -2,11 +2,11 @@
   Left = 0
   Top = 0
   Caption = 'HIDKeyboard'
-  ClientHeight = 700
-  ClientWidth = 1024
+  ClientHeight = 560
+  ClientWidth = 800
   Color = clBtnFace
-  Constraints.MinHeight = 520
-  Constraints.MinWidth = 860
+  Constraints.MinHeight = 480
+  Constraints.MinWidth = 800
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
   Font.Height = -12
@@ -24,27 +24,27 @@
     Left = 200
     Top = 0
     Width = 5
-    Height = 540
+    Height = 524
     Align = alLeft
     ExplicitLeft = 200
     ExplicitTop = 0
-    ExplicitHeight = 540
+    ExplicitHeight = 524
   end
   object splEditor: TSplitter
-    Left = 759
+    Left = 535
     Top = 0
     Width = 5
-    Height = 540
+    Height = 524
     Align = alRight
-    ExplicitLeft = 759
+    ExplicitLeft = 535
     ExplicitTop = 0
-    ExplicitHeight = 540
+    ExplicitHeight = 524
   end
   object pnlProfiles: TPanel
     Left = 0
     Top = 0
     Width = 200
-    Height = 540
+    Height = 524
     Align = alLeft
     BevelOuter = bvNone
     TabOrder = 0
@@ -59,58 +59,58 @@
       Left = 8
       Top = 29
       Width = 184
-      Height = 437
-      Anchors = [akLeft, akTop, akRight, akBottom]
+      Height = 220
+      Anchors = [akLeft, akTop, akRight]
       ItemHeight = 15
       TabOrder = 0
       OnClick = lstProfilesClick
     end
     object btnNewProfile: TButton
       Left = 8
-      Top = 474
+      Top = 257
       Width = 88
       Height = 25
-      Anchors = [akLeft, akBottom]
+      Anchors = [akLeft, akTop]
       Caption = #$C0C8#$B85C' '#$B9CC#$B4E4#$AE30
       TabOrder = 1
       OnClick = btnNewProfileClick
     end
     object btnCloneProfile: TButton
       Left = 104
-      Top = 474
+      Top = 257
       Width = 88
       Height = 25
-      Anchors = [akLeft, akBottom]
+      Anchors = [akLeft, akTop]
       Caption = #$BCF5#$C81C
       TabOrder = 2
       OnClick = btnCloneProfileClick
     end
     object btnDeleteProfile: TButton
       Left = 8
-      Top = 505
+      Top = 285
       Width = 88
       Height = 25
-      Anchors = [akLeft, akBottom]
+      Anchors = [akLeft, akTop]
       Caption = #$C0AD#$C81C
       TabOrder = 3
       OnClick = btnDeleteProfileClick
     end
     object btnRenameProfile: TButton
       Left = 104
-      Top = 505
+      Top = 285
       Width = 88
       Height = 25
-      Anchors = [akLeft, akBottom]
+      Anchors = [akLeft, akTop]
       Caption = #$C774#$B984' '#$BCC0#$ACBD
       TabOrder = 4
       OnClick = btnRenameProfileClick
     end
   end
   object pnlEditor: TPanel
-    Left = 764
+    Left = 540
     Top = 0
     Width = 260
-    Height = 540
+    Height = 524
     Align = alRight
     BevelOuter = bvNone
     TabOrder = 2
@@ -191,7 +191,7 @@
       Left = 8
       Top = 333
       Width = 244
-      Height = 199
+      Height = 183
       Anchors = [akLeft, akTop, akRight, akBottom]
       ItemHeight = 15
       TabOrder = 5
@@ -201,21 +201,21 @@
   object pnlCenter: TPanel
     Left = 205
     Top = 0
-    Width = 554
-    Height = 540
+    Width = 330
+    Height = 524
     Align = alClient
     BevelOuter = bvNone
     TabOrder = 1
     object pnlDevice: TPanel
       Left = 0
-      Top = 496
-      Width = 554
-      Height = 44
+      Top = 450
+      Width = 330
+      Height = 74
       Align = alBottom
       BevelOuter = bvNone
       TabOrder = 1
       object lblStatus: TLabel
-        Left = 108
+        Left = 106
         Top = 14
         Width = 65
         Height = 15
@@ -223,7 +223,7 @@
       end
       object btnConnect: TButton
         Left = 8
-        Top = 9
+        Top = 8
         Width = 90
         Height = 26
         Caption = #$C5F0#$ACB0
@@ -231,16 +231,16 @@
         OnClick = btnConnectClick
       end
       object chkDryRun: TCheckBox
-        Left = 248
-        Top = 13
-        Width = 88
+        Left = 8
+        Top = 45
+        Width = 90
         Height = 17
         Caption = #$B4DC#$B77C#$C774#$B7F0
         TabOrder = 1
       end
       object btnApply: TButton
-        Left = 344
-        Top = 9
+        Left = 106
+        Top = 40
         Width = 90
         Height = 26
         Caption = #$C801#$C6A9
@@ -248,8 +248,8 @@
         OnClick = btnApplyClick
       end
       object btnFlash: TButton
-        Left = 440
-        Top = 9
+        Left = 204
+        Top = 40
         Width = 106
         Height = 26
         Caption = #$C7A5#$CE58#$C5D0' '#$C800#$C7A5
@@ -261,35 +261,35 @@
     object pnlKeypad: TPanel
       Left = 0
       Top = 0
-      Width = 554
-      Height = 496
-      Align = alClient
+      Width = 330
+      Height = 190
+      Align = alTop
       BevelOuter = bvNone
       TabOrder = 0
     end
   end
   object pnlLog: TPanel
     Left = 0
-    Top = 540
-    Width = 1024
-    Height = 160
+    Top = 524
+    Width = 800
+    Height = 36
     Align = alBottom
     BevelOuter = bvNone
     TabOrder = 3
     object btnToggleLog: TButton
-      Left = 930
+      Left = 706
       Top = 6
       Width = 86
       Height = 25
       Anchors = [akTop, akRight]
-      Caption = #$B85C#$ADF8' '#$C811#$AE30
+      Caption = #$B85C#$ADF8' '#$D3BC#$CE58#$AE30
       TabOrder = 0
       OnClick = btnToggleLogClick
     end
     object memoLog: TMemo
       Left = 8
       Top = 36
-      Width = 1008
+      Width = 784
       Height = 116
       Anchors = [akLeft, akTop, akRight, akBottom]
       Font.Charset = DEFAULT_CHARSET
@@ -304,8 +304,8 @@
     end
   end
   object mmMain: TMainMenu
-    Left = 8
-    Top = 663
+    Left = 736
+    Top = 8
     object mniTools: TMenuItem
       Caption = #$B3C4#$AD6C
       object mniLEDConfig: TMenuItem

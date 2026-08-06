@@ -59,8 +59,6 @@ const
   DIGCF_DEVICEINTERFACE = $00000010;
 
 type
-  TGUID_ = TGUID;
-
   SP_DEVICE_INTERFACE_DATA = record
     cbSize: DWORD;
     InterfaceClassGuid: TGUID;
@@ -221,6 +219,7 @@ begin
 
   FDevicePath := '';
   FOutputReportLength := 0;
+  FReportID := 0;
 end;
 
 function TMiniKBDevice.FindDevicePath(out APath: string): Boolean;

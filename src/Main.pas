@@ -13,7 +13,6 @@ uses
   Vcl.Forms,
   Vcl.StdCtrls,
   Vcl.ExtCtrls,
-  Vcl.ComCtrls,
   Vcl.Buttons,
   Vcl.Menus,
   MiniKB.Types,
@@ -96,6 +95,12 @@ type
     procedure CaptureKeyStep(AOverwrite: Boolean);
     procedure EnsureProfileSelected;
     function  EntriesOf(AType: TKeyActionType): TArray<TKeyCodeEntry>;
+    /// <summary>핫플러그 메시지를 실제 연결 상태 변화로 반영한다.</summary>
+    /// <param name="AArrival">True 면 장치 연결(DBT_DEVICEARRIVAL), False 면 해제(DBT_DEVICEREMOVECOMPLETE)</param>
+    /// <remarks>현재 상태(FDevice.IsConnected)와 이벤트가 가리키는 상태가 다를 때만 동작한다.
+    /// 연결 시도가 실패해도(예: 열거가 끝나기 전에 메시지가 온 경우) 조용히 로그만 남기고
+    /// 오류 대화상자는 띄우지 않는다 — 사용자가 [연결] 버튼으로 다시 시도할 수 있다.</remarks>
+    procedure HandleDeviceChange(AArrival: Boolean);
     procedure KeyButtonClick(Sender: TObject);
     procedure Log(const AText: string);
     /// <summary>편집 내용을 파일에 저장하고 "장치에 아직 반영되지 않음" 표시를 켠다.</summary>
@@ -107,6 +112,11 @@ type
     procedure RefreshProfileList;
     procedure UpdateDeviceStatus;
     procedure UpdateTitle;
+    /// <summary>핫플러그 브로드캐스트 메시지를 받아 HandleDeviceChange 로 넘긴다.</summary>
+    procedure WMDeviceChange(var AMessage: TMessage); message WM_DEVICECHANGE;
+  protected
+    /// <summary>DPI(배율)가 바뀌면 동적으로 생성한 키패드 버튼을 새 배율로 다시 그린다.</summary>
+    procedure ChangeScale(M: Integer; D: Integer; isDpiChange: Boolean); override;
   public
     /// <summary>패킷 목록을 순서대로 장치에 전송한다. 드라이런이면 로그만 남기고 전송하지 않는다.</summary>
     /// <param name="APackets">전송할 패킷 배열</param>
@@ -141,6 +151,10 @@ const
   // 로그 패널 높이 — 96DPI 기준 논리값
   LOG_HEIGHT_EXPANDED = 160;
   LOG_HEIGHT_COLLAPSED = 36;
+
+  // Winapi.Windows/Winapi.Messages 에 선언이 없어 직접 선언한다 (WM_DEVICECHANGE 의 WParam 값)
+  DBT_DEVICEARRIVAL = $8000;
+  DBT_DEVICEREMOVECOMPLETE = $8004;
 
 {$REGION 'TfrmMain'}
 function TfrmMain.AskProfileName(const ACaption: string; const ADefault: string;
@@ -345,9 +359,17 @@ begin
     Exit;
   end;
 
-  // 이름이 그대로면 저장 직후 같은 파일을 지우게 된다
+  // 이름이 그대로면 저장 직후 같은 파일을 지우게 된다. Windows 파일 이름은 대소문자를
+  // 구분하지 않으므로 대소문자만 바꾼 경우도 여기 해당된다 — 조용히 무시하면 사용자가
+  // "왜 안 바뀌지" 하고 헷갈릴 수 있어 이유를 알려준다.
   if SameText(LName, LOldName) then
   begin
+    if not SameStr(LName, LOldName) then
+    begin
+      MessageDlg('Windows 파일 이름은 대소문자를 구분하지 않아 대소문자만 다른 이름으로는 변경할 수 없습니다.',
+        mtInformation, [mbOK], 0);
+    end;
+
     Exit;
   end;
 
@@ -498,6 +520,17 @@ begin
   end;
 end;
 
+procedure TfrmMain.ChangeScale(M: Integer; D: Integer; isDpiChange: Boolean);
+begin
+  inherited ChangeScale(M, D, isDpiChange);
+
+  if isDpiChange then
+  begin
+    // 배율이 바뀌면 동적으로 만든 키패드 버튼은 스스로 다시 스케일되지 않으므로 새로 그린다
+    BuildKeypad;
+  end;
+end;
+
 procedure TfrmMain.EnsureProfileSelected;
 begin
   RefreshProfileList;
@@ -548,7 +581,7 @@ begin
   FCurrentLayer := 1;   // 레이어 미지원 장치 — 항상 1 (private 필드 주석 참조)
   FSelectedKeyNum := 0;
   FDirty := False;
-  FLogExpanded := True;
+  FLogExpanded := False;   // 기본은 접힌 상태 — .dfm 의 pnlLog.Height/btnToggleLog.Caption 과 짝을 맞춘다
 
   // 첫 실행이면 여기서 기본 프로파일이 만들어지고 선택된다
   EnsureProfileSelected;
@@ -571,6 +604,42 @@ begin
   FreeAndNil(FKeyButtons);
   FreeAndNil(FProfile);
   FreeAndNil(FDevice);
+end;
+
+procedure TfrmMain.HandleDeviceChange(AArrival: Boolean);
+begin
+  if AArrival then
+  begin
+    // 이미 연결돼 있으면 이 메시지는 다른 USB 장치 얘기다 — 재연결할 필요 없다
+    if FDevice.IsConnected then
+    begin
+      Exit;
+    end;
+
+    // 장치를 꽂아도 윈도우가 열거를 끝내기 전에 이 메시지가 올 수 있다. 실패해도 오류
+    // 대화상자 없이 조용히 상태만 갱신한다 — 사용자가 [연결] 버튼으로 다시 시도할 수 있다.
+    if FDevice.Connect then
+    begin
+      Log(Format('장치가 연결되었습니다 (ReportID %d)', [FDevice.ReportID]));
+    end
+    else
+    begin
+      TSCLog.Instance.Warn('핫플러그 연결 시도 실패 — 장치 열거가 아직 끝나지 않았을 수 있습니다', 'HID');
+    end;
+  end
+  else
+  begin
+    // 이미 연결이 끊겨 있으면 이 메시지는 다른 USB 장치 얘기다 — 할 일이 없다
+    if not FDevice.IsConnected then
+    begin
+      Exit;
+    end;
+
+    FDevice.Disconnect;
+    Log('장치 연결이 해제되었습니다');
+  end;
+
+  UpdateDeviceStatus;
 end;
 
 procedure TfrmMain.KeyButtonClick(Sender: TObject);
@@ -877,6 +946,18 @@ begin
   else
   begin
     Caption := Format('HIDKeyboard — %s', [LName]);
+  end;
+end;
+
+procedure TfrmMain.WMDeviceChange(var AMessage: TMessage);
+begin
+  inherited;
+
+  case AMessage.WParam of
+    DBT_DEVICEARRIVAL:
+      HandleDeviceChange(True);
+    DBT_DEVICEREMOVECOMPLETE:
+      HandleDeviceChange(False);
   end;
 end;
 {$ENDREGION}
