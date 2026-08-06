@@ -55,6 +55,7 @@ type
     splEditor: TSplitter;
     splProfiles: TSplitter;
     procedure btnApplyClick(Sender: TObject);
+    procedure btnCaptureClick(Sender: TObject);
     procedure btnCloneProfileClick(Sender: TObject);
     procedure btnConnectClick(Sender: TObject);
     procedure btnDeleteProfileClick(Sender: TObject);
@@ -62,6 +63,7 @@ type
     procedure btnNewProfileClick(Sender: TObject);
     procedure btnRenameProfileClick(Sender: TObject);
     procedure btnToggleLogClick(Sender: TObject);
+    procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure lstProfilesClick(Sender: TObject);
@@ -81,16 +83,15 @@ type
     function  EntriesOf(AType: TKeyActionType): TArray<TKeyCodeEntry>;
     procedure KeyButtonClick(Sender: TObject);
     procedure Log(const AText: string);
+    /// <summary>편집 내용을 파일에 저장하고 "장치에 아직 반영되지 않음" 표시를 켠다.</summary>
+    /// <remarks>제목의 * 는 파일 미저장이 아니라 장치 미반영을 뜻한다. 그래서 플래시 버튼을
+    /// 잠근다 — 이 상태로 구우면 이전에 적용된 내용이 구워지기 때문이다.</remarks>
+    procedure MarkDirty;
     procedure RefreshEditor;
     procedure RefreshKeypad;
     procedure RefreshProfileList;
     procedure UpdateDeviceStatus;
     procedure UpdateTitle;
-  protected
-    /// <summary>편집 내용을 파일에 저장하고 "장치에 아직 반영되지 않음" 표시를 켠다.</summary>
-    /// <remarks>제목의 * 는 파일 미저장이 아니라 장치 미반영을 뜻한다. 그래서 플래시 버튼을
-    /// 잠근다 — 이 상태로 구우면 이전에 적용된 내용이 구워지기 때문이다.</remarks>
-    procedure MarkDirty;
   public
     /// <summary>패킷 목록을 순서대로 장치에 전송한다. 드라이런이면 로그만 남기고 전송하지 않는다.</summary>
     /// <param name="APackets">전송할 패킷 배열</param>
@@ -111,6 +112,7 @@ uses
   System.UITypes,
   Vcl.Dialogs,
   SCLog,
+  MiniKB.Capture,
   MiniKB.Layout,
   MiniKB.Profile,
   MiniKB.Protocol;
@@ -178,6 +180,42 @@ begin
     UpdateTitle;
     btnFlash.Enabled := not chkDryRun.Checked;
   end;
+end;
+
+procedure TfrmMain.btnCaptureClick(Sender: TObject);
+var
+  LLayer: Byte;
+  LKeyNum: Byte;
+begin
+  if FSelectedKeyNum = 0 then
+  begin
+    Exit;
+  end;
+
+  LLayer := FCurrentLayer;
+  LKeyNum := FSelectedKeyNum;
+
+  btnCapture.Caption := '조합을 누르세요…';
+  btnCapture.Enabled := False;
+
+  TKeyCapture.Start(
+    procedure(AResult: TCaptureResult)
+    begin
+      var LBinding := FProfile.Binding[LLayer, LKeyNum];
+      if not Assigned(LBinding) then
+      begin
+        LBinding := TKeyBinding.Create;
+        LBinding.ActionType := katKeyboard;
+        FProfile.SetBinding(LLayer, LKeyNum, LBinding);
+      end;
+
+      LBinding.AddStep(AResult.Mods, AResult.Code);
+
+      btnCapture.Caption := '키 녹음';
+      btnCapture.Enabled := True;
+      RefreshEditor;
+      MarkDirty;
+    end);
 end;
 
 procedure TfrmMain.btnCloneProfileClick(Sender: TObject);
@@ -429,6 +467,12 @@ begin
   else
     Result := TKeyCodes.KeyboardEntries;
   end;
+end;
+
+procedure TfrmMain.FormClose(Sender: TObject; var Action: TCloseAction);
+begin
+  // 캡처 중에 폼이 닫히면 로우레벨 훅이 남아 시스템 전체 키 입력에 영향을 줄 수 있다
+  TKeyCapture.Stop;
 end;
 
 procedure TfrmMain.FormCreate(Sender: TObject);

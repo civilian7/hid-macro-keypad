@@ -14,6 +14,7 @@
   Font.Style = []
   Position = poScreenCenter
   Scaled = True
+  OnClose = FormClose
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   PixelsPerInch = 96
@@ -163,6 +164,7 @@
       Height = 26
       Caption = #$D0A4' '#$B179#$C74C
       TabOrder = 2
+      OnClick = btnCaptureClick
     end
     object btnRemoveStep: TButton
       Left = 134
