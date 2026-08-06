@@ -148,8 +148,10 @@ const
   // 첫 실행에서 편집 대상이 없으면 곤란하므로 이 이름으로 하나 만들어 둔다
   DEFAULT_PROFILE_NAME = '기본';
 
-  // 로그 패널 높이 — 96DPI 기준 논리값
-  LOG_HEIGHT_EXPANDED = 160;
+  // 로그 패널 높이 — 96DPI 기준 논리값. 창 자체가 좁아졌으므로(ClientHeight=497) 펼침
+  // 높이를 예전(160)보다 줄였다 — 그렇지 않으면 로그를 펼쳤을 때 lstCodes(키 목록)가
+  // 음수 높이로 clamp 되어 사라진다. 산출 근거는 task-10-report.md 참조.
+  LOG_HEIGHT_EXPANDED = 100;
   LOG_HEIGHT_COLLAPSED = 36;
 
   // Winapi.Windows/Winapi.Messages 에 선언이 없어 직접 선언한다 (WM_DEVICECHANGE 의 WParam 값)

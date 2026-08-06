@@ -2,10 +2,10 @@
   Left = 0
   Top = 0
   Caption = 'HIDKeyboard'
-  ClientHeight = 550
+  ClientHeight = 497
   ClientWidth = 800
   Color = clBtnFace
-  Constraints.MinHeight = 520
+  Constraints.MinHeight = 460
   Constraints.MinWidth = 800
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -24,27 +24,27 @@
     Left = 200
     Top = 0
     Width = 5
-    Height = 514
+    Height = 461
     Align = alLeft
     ExplicitLeft = 200
     ExplicitTop = 0
-    ExplicitHeight = 514
+    ExplicitHeight = 461
   end
   object splEditor: TSplitter
     Left = 535
     Top = 0
     Width = 5
-    Height = 514
+    Height = 461
     Align = alRight
     ExplicitLeft = 535
     ExplicitTop = 0
-    ExplicitHeight = 514
+    ExplicitHeight = 461
   end
   object pnlProfiles: TPanel
     Left = 0
     Top = 0
     Width = 200
-    Height = 514
+    Height = 461
     Align = alLeft
     BevelOuter = bvNone
     TabOrder = 0
@@ -110,7 +110,7 @@
     Left = 540
     Top = 0
     Width = 260
-    Height = 514
+    Height = 461
     Align = alRight
     BevelOuter = bvNone
     TabOrder = 2
@@ -191,7 +191,7 @@
       Left = 8
       Top = 333
       Width = 244
-      Height = 173
+      Height = 120
       Anchors = [akLeft, akTop, akRight, akBottom]
       ItemHeight = 15
       TabOrder = 5
@@ -202,13 +202,13 @@
     Left = 205
     Top = 0
     Width = 330
-    Height = 514
+    Height = 461
     Align = alClient
     BevelOuter = bvNone
     TabOrder = 1
     object pnlDevice: TPanel
       Left = 0
-      Top = 440
+      Top = 387
       Width = 330
       Height = 74
       Align = alBottom
@@ -270,7 +270,7 @@
   end
   object pnlLog: TPanel
     Left = 0
-    Top = 514
+    Top = 461
     Width = 800
     Height = 36
     Align = alBottom
@@ -290,7 +290,7 @@
       Left = 8
       Top = 36
       Width = 784
-      Height = 116
+      Height = 1
       Anchors = [akLeft, akTop, akRight, akBottom]
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clWindowText
