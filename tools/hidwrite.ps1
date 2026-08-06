@@ -9,7 +9,9 @@ param(
   [switch]$Restore,     # 키 1~6 을 비운다
   [switch]$Phase2,      # 노브 번호(13/14/15)와 modifier 비트를 검증한다
   [switch]$LayerTest,   # 레이어 1/2/3 의 키 1 에 F13/F14/F15 를 굽는다
-  [int]$SwitchTo = 0    # 지정 레이어로 전환만 한다 (1~3)
+  [int]$SwitchTo = 0,   # 지정 레이어로 전환만 한다 (1~3)
+  [switch]$MediaTest,   # 노브에 볼륨-/음소거/볼륨+ 를, 키 1 에 휠 위로를 굽는다
+  [int]$LedMode = -1    # LED 모드를 설정한다 (0 / 1 / 2)
 )
 
 Add-Type -TypeDefinition @'
@@ -131,6 +133,42 @@ try {
 
   Write-Output "`n--- 레이어 1 전환 ---"
   [void][HidWrite]::Send($h, [byte[]](0xA1, 0x01), '레이어 전환')
+
+  if ($LedMode -ge 0) {
+    # LED 는 키 번호 자리에 0xB0 을 넣는 전역 커맨드다. 타입 니블은 8,
+    # 모드 번호가 [2] 자리에 들어간다. 근거는 설계 스펙 2.6 / 2.4.1 절.
+    Write-Output "`n--- LED 모드 $LedMode ---"
+    [void][HidWrite]::Send($h, [byte[]](0xB0, 0x18, $LedMode), "LED 모드 $LedMode")
+
+    Write-Output "`n--- 플래시 저장 ---"
+    [void][HidWrite]::Send($h, [byte[]](0xAA, 0xAA), '플래시 저장')
+    Write-Output "`n완료. 키패드의 LED 상태를 확인하세요."
+    exit 0
+  }
+
+  if ($MediaTest) {
+    # 멀티미디어(타입 2)와 마우스(타입 3)는 순번 개념이 없고 패킷 하나로 끝난다.
+    # 코드가 [2] 자리에 들어간다. 근거는 설계 스펙 2.4.1 절.
+    Write-Output "`n--- 노브에 볼륨 조절 (멀티미디어, 타입 2) ---"
+    #  13 좌회전 -> 볼륨 감소 $EA,  14 누르기 -> 음소거 $E2,  15 우회전 -> 볼륨 증가 $E9
+    $media = @{ 13 = @(0xEA, '볼륨 감소'); 14 = @(0xE2, '음소거'); 15 = @(0xE9, '볼륨 증가') }
+    foreach ($k in 13, 14, 15) {
+      [void][HidWrite]::Send($h, [byte[]]($k, 0x12, $media[$k][0]), ("키 $k -> " + $media[$k][1]))
+    }
+
+    Write-Output "`n--- 키 1 에 휠 위로, 키 2 에 휠 아래로 (마우스, 타입 3) ---"
+    #  [2] 버튼  [3] X  [4] Y  [5] 휠
+    [void][HidWrite]::Send($h, [byte[]](0x01, 0x13, 0x00, 0x00, 0x00, 0x01), '키 1 -> 휠 위로')
+    [void][HidWrite]::Send($h, [byte[]](0x02, 0x13, 0x00, 0x00, 0x00, 0xFF), '키 2 -> 휠 아래로')
+
+    Write-Output "`n--- 키 3 에 마우스 가운데 버튼 ---"
+    [void][HidWrite]::Send($h, [byte[]](0x03, 0x13, 0x04, 0x00, 0x00, 0x00), '키 3 -> 가운데 버튼')
+
+    Write-Output "`n--- 플래시 저장 ---"
+    [void][HidWrite]::Send($h, [byte[]](0xAA, 0xAA), '플래시 저장')
+    Write-Output "`n완료. 노브를 돌려 볼륨이 조절되는지, 키 1/2 로 스크롤이 되는지 확인하세요."
+    exit 0
+  }
 
   if ($Phase2) {
     # 1) modifier 비트 검증 — 키 1 에 Ctrl+Shift+S ($01|$02 = $03, S = $16)
