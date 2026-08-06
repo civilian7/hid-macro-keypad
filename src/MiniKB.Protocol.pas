@@ -15,7 +15,9 @@ type
   public
     /// <summary>프로파일 전체를 전송 순서대로 패킷 목록으로 만든다.</summary>
     /// <remarks>
-    /// 레이어마다 레이어 전환 패킷을 앞세우고, 지정된 모든 키 번호에 대해 패킷을 만든다.
+    /// 이 장치는 레이어를 지원하지 않는다(매핑 저장소가 한 벌뿐이고 0xA1 전환 명령이
+    /// 무시됨 — 스펙 8.6 절). 따라서 레이어 1(ACTIVE_LAYER)만 전송한다: 레이어 전환
+    /// 패킷을 앞세우고, 지정된 모든 키 번호에 대해 패킷을 만든다.
     /// 바인딩이 없는 키에는 빈 키 패킷을 넣어 장치에 남은 이전 설정을 지운다.
     /// 플래시 저장 패킷은 포함하지 않는다 — 호출자가 BuildFlashSave 로 별도 전송한다.
     /// </remarks>
@@ -42,24 +44,24 @@ implementation
 {$REGION 'TMiniKBProtocol'}
 class function TMiniKBProtocol.BuildAll(const AProfile: TProfile;
   const AKeyNumbers: TArray<Byte>): TArray<TKBPacket>;
+const
+  // 이 장치는 레이어를 지원하지 않는다 — 매핑 저장소가 한 벌뿐이고 0xA1 전환 명령이
+  // 무시된다 (실측 근거는 설계 스펙 8.6 절). 3개 레이어를 순회하면 레이어 2·3 의 빈 키
+  // 패킷이 레이어 1 에서 방금 쓴 매핑을 덮어써 전부 지운다. 레이어 1 만 전송한다.
+  ACTIVE_LAYER = 1;
 begin
-  Result := [];
+  Result := [BuildLayerSwitch(ACTIVE_LAYER)];
 
-  for var LLayer: Byte := 1 to MAX_LAYERS do
+  for var LKeyNum in AKeyNumbers do
   begin
-    Result := Result + [BuildLayerSwitch(LLayer)];
-
-    for var LKeyNum in AKeyNumbers do
+    var LBinding := AProfile.Binding[ACTIVE_LAYER, LKeyNum];
+    if Assigned(LBinding) and (Length(LBinding.Steps) > 0) then
     begin
-      var LBinding := AProfile.Binding[LLayer, LKeyNum];
-      if Assigned(LBinding) and (Length(LBinding.Steps) > 0) then
-      begin
-        Result := Result + BuildKey(LBinding, LLayer, LKeyNum);
-      end
-      else
-      begin
-        Result := Result + [BuildEmptyKey(LLayer, LKeyNum)];
-      end;
+      Result := Result + BuildKey(LBinding, ACTIVE_LAYER, LKeyNum);
+    end
+    else
+    begin
+      Result := Result + [BuildEmptyKey(ACTIVE_LAYER, LKeyNum)];
     end;
   end;
 end;
