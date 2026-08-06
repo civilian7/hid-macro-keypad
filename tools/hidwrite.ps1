@@ -6,8 +6,10 @@
 #          pwsh ... -File hidwrite.ps1 -Restore     # 키 1~6 을 비운다
 
 param(
-  [switch]$Restore,   # 키 1~6 을 비운다
-  [switch]$Phase2     # 노브 번호(13/14/15)와 modifier 비트를 검증한다
+  [switch]$Restore,     # 키 1~6 을 비운다
+  [switch]$Phase2,      # 노브 번호(13/14/15)와 modifier 비트를 검증한다
+  [switch]$LayerTest,   # 레이어 1/2/3 의 키 1 에 F13/F14/F15 를 굽는다
+  [int]$SwitchTo = 0    # 지정 레이어로 전환만 한다 (1~3)
 )
 
 Add-Type -TypeDefinition @'
@@ -102,6 +104,31 @@ $h = [HidWrite]::Open()
 if ($h -eq [IntPtr]::new(-1)) { Write-Output "장치를 찾지 못했습니다 (mi_01 / VID 1189 / PID 8890)"; exit 1 }
 
 try {
+  if ($SwitchTo -ge 1 -and $SwitchTo -le 3) {
+    Write-Output "`n--- 레이어 $SwitchTo 로 전환만 ---"
+    [void][HidWrite]::Send($h, [byte[]](0xA1, $SwitchTo), "레이어 $SwitchTo")
+    Write-Output "`n완료. 키패드의 키 1(좌상단)을 눌러 확인하세요."
+    exit 0
+  }
+
+  if ($LayerTest) {
+    # 레이어별로 키 1 에 다른 값을 굽는다. 레이어가 장치에 실제로 저장되는지,
+    # 그리고 키패드 자체 조작으로 전환되는지 확인하기 위한 실험이다.
+    $codes = @{ 1 = 0x68; 2 = 0x69; 3 = 0x6A }   # F13 / F14 / F15
+    foreach ($layer in 1, 2, 3) {
+      Write-Output "`n--- 레이어 $layer : 키 1 -> F$(12 + $layer) ---"
+      [void][HidWrite]::Send($h, [byte[]](0xA1, $layer), "레이어 $layer 전환")
+      $typeByte = ($layer -shl 4) -bor 1
+      [void][HidWrite]::Send($h, [byte[]](0x01, $typeByte, 0x01, 0x00, 0x00, 0x00),          '키 1 순번0 (헤더)')
+      [void][HidWrite]::Send($h, [byte[]](0x01, $typeByte, 0x01, 0x01, 0x00, $codes[$layer]), "키 1 순번1 -> F$(12 + $layer)")
+    }
+
+    Write-Output "`n--- 플래시 저장 ---"
+    [void][HidWrite]::Send($h, [byte[]](0xAA, 0xAA), '플래시 저장')
+    Write-Output "`n완료. 이제 키패드만으로 레이어가 바뀌는지 확인하세요."
+    exit 0
+  }
+
   Write-Output "`n--- 레이어 1 전환 ---"
   [void][HidWrite]::Send($h, [byte[]](0xA1, 0x01), '레이어 전환')
 
