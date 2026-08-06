@@ -48,6 +48,15 @@ begin
   begin
     if SameText(TYPE_NAMES[LType], AText) then
     begin
+      // katLED 는 키 단위 바인딩이 아니라 $B0 전역 커맨드다(BuildLEDMode 참조) — 프로파일에
+      // 저장되는 타입이 아니므로, 파일에 남아 있더라도(구버전 파일 등) 키보드로 강제한다.
+      // 강제하지 않으면 BuildKey 의 else 분기가 이걸 BuildKeyboardKey 로 보내 타입 니블 8
+      // 자리에 키 번호가 실린 잘못된 패킷을 만든다.
+      if LType = katLED then
+      begin
+        Exit(katKeyboard);
+      end;
+
       Exit(LType);
     end;
   end;
@@ -118,7 +127,11 @@ begin
   try
     Result := TProfile.Create;
     try
-      Result.Name := LRoot.GetValue<string>('name', AName);
+      // 파일명이 프로파일의 정체성이다(스펙 5절) — List/Save/Delete 가 전부 파일명 기준이다.
+      // 파일 내용의 name 을 쓰면, 파일을 탐색기에서 복사했을 때(예: 기본.json -> 백업.json)
+      // "백업" 을 열어 편집한 내용이 저장 시 원본 기본.json 에 덮어써진다. name 필드는 사람이
+      // 파일을 열어볼 때를 위해 계속 쓰기만 하고(Save 참조) 읽지는 않는다.
+      Result.Name := AName;
       Result.LayoutID := LRoot.GetValue<string>('layout', '6key-1knob');
 
       var LLayers := LRoot.GetValue<TJSONObject>('layers', nil);

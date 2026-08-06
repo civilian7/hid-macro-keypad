@@ -32,6 +32,12 @@ type
     procedure Disconnect;
     /// <summary>현재 장치가 열려 있는지 여부.</summary>
     function  IsConnected: Boolean;
+    /// <summary>핸들을 열지 않고 장치가 시스템에 열거되는지만 확인한다.</summary>
+    /// <remarks>이 앱은 DBT_DEVTYP_DEVICEINTERFACE 알림에 등록하지 않으므로(RegisterDeviceNotification
+    /// 없음) WM_DEVICECHANGE 의 WParam 만으로는 우리 장치인지 알 수 없다 — 핫플러그 처리는
+    /// 이 메서드로 실제 열거 상태를 직접 확인해 판단한다.</remarks>
+    /// <returns>장치가 열거되면 True(연결 여부와 무관 — 이미 연결돼 있어도 True).</returns>
+    function  IsDevicePresent: Boolean;
     /// <summary>패킷 하나를 장치로 전송한다.</summary>
     /// <param name="APacket">전송할 패킷. ReportID 필드는 무시되고 탐지된 값이 사용된다.</param>
     /// <returns>전송에 성공하면 True.</returns>
@@ -305,6 +311,12 @@ end;
 function TMiniKBDevice.IsConnected: Boolean;
 begin
   Result := FHandle <> INVALID_HANDLE_VALUE;
+end;
+
+function TMiniKBDevice.IsDevicePresent: Boolean;
+begin
+  var LPath := '';
+  Result := FindDevicePath(LPath);
 end;
 
 function TMiniKBDevice.RawWrite(const APacket: TKBPacket): Boolean;

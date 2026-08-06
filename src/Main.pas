@@ -95,12 +95,15 @@ type
     procedure CaptureKeyStep(AOverwrite: Boolean);
     procedure EnsureProfileSelected;
     function  EntriesOf(AType: TKeyActionType): TArray<TKeyCodeEntry>;
-    /// <summary>핫플러그 메시지를 실제 연결 상태 변화로 반영한다.</summary>
-    /// <param name="AArrival">True 면 장치 연결(DBT_DEVICEARRIVAL), False 면 해제(DBT_DEVICEREMOVECOMPLETE)</param>
-    /// <remarks>현재 상태(FDevice.IsConnected)와 이벤트가 가리키는 상태가 다를 때만 동작한다.
-    /// 연결 시도가 실패해도(예: 열거가 끝나기 전에 메시지가 온 경우) 조용히 로그만 남기고
-    /// 오류 대화상자는 띄우지 않는다 — 사용자가 [연결] 버튼으로 다시 시도할 수 있다.</remarks>
-    procedure HandleDeviceChange(AArrival: Boolean);
+    /// <summary>DBT_DEVNODES_CHANGED 재탐색 신호를 받아 실제 연결 상태를 다시 확인하고 반영한다.</summary>
+    /// <remarks>이 앱은 RegisterDeviceNotification 을 호출하지 않으므로(DBT_DEVTYP_DEVICEINTERFACE
+    /// 알림 미등록) DBT_DEVICEARRIVAL/DBT_DEVICEREMOVECOMPLETE 는 우리 장치와 무관한 볼륨
+    /// 이벤트로만 온다 — 등록 없이 모든 최상위 창에 오는 DBT_DEVNODES_CHANGED 를 대신 쓴다.
+    /// 이 메시지는 시스템의 아무 장치 변화에나 오므로, FDevice.IsDevicePresent 로 실제 열거
+    /// 상태를 직접 확인해 현재 상태(FDevice.IsConnected)와 다를 때만 연결/해제한다 — 무관한
+    /// 장치 이벤트마다 매번 Connect/Disconnect 를 부르지 않는다. 연결 시도가 실패해도(예:
+    /// 열거가 끝나기 전에 메시지가 온 경우) 조용히 로그만 남기고 오류 대화상자는 띄우지 않는다.</remarks>
+    procedure HandleDeviceRescan;
     procedure KeyButtonClick(Sender: TObject);
     procedure Log(const AText: string);
     /// <summary>편집 내용을 파일에 저장하고 "장치에 아직 반영되지 않음" 표시를 켠다.</summary>
@@ -112,7 +115,7 @@ type
     procedure RefreshProfileList;
     procedure UpdateDeviceStatus;
     procedure UpdateTitle;
-    /// <summary>핫플러그 브로드캐스트 메시지를 받아 HandleDeviceChange 로 넘긴다.</summary>
+    /// <summary>핫플러그 브로드캐스트 메시지를 받아 HandleDeviceRescan 으로 넘긴다.</summary>
     procedure WMDeviceChange(var AMessage: TMessage); message WM_DEVICECHANGE;
   protected
     /// <summary>DPI(배율)가 바뀌면 동적으로 생성한 키패드 버튼을 새 배율로 다시 그린다.</summary>
@@ -154,9 +157,11 @@ const
   LOG_HEIGHT_EXPANDED = 100;
   LOG_HEIGHT_COLLAPSED = 36;
 
-  // Winapi.Windows/Winapi.Messages 에 선언이 없어 직접 선언한다 (WM_DEVICECHANGE 의 WParam 값)
-  DBT_DEVICEARRIVAL = $8000;
-  DBT_DEVICEREMOVECOMPLETE = $8004;
+  // Winapi.Windows/Winapi.Messages 에 선언이 없어 직접 선언한다 (WM_DEVICECHANGE 의 WParam 값).
+  // RegisterDeviceNotification 을 등록하지 않았으므로 DBT_DEVICEARRIVAL/DBT_DEVICEREMOVECOMPLETE
+  // 는 우리 HID 인터페이스에 대해서는 오지 않는다(볼륨 등 다른 장치 타입에만 옴) — 대신 미등록
+  // 상태에서도 모든 최상위 창에 오는 DBT_DEVNODES_CHANGED 를 "재탐색 신호"로 쓴다.
+  DBT_DEVNODES_CHANGED = $0007;
 
 {$REGION 'TfrmMain'}
 function TfrmMain.AskProfileName(const ACaption: string; const ADefault: string;
@@ -208,15 +213,29 @@ begin
 
   Log(Format('--- 적용: 패킷 %d 개 ---', [Length(LPackets)]));
 
-  if SendPackets(LPackets) then
+  if not SendPackets(LPackets) then
   begin
-    Log('적용 완료 (휘발성 — 플래시에 저장하려면 [장치에 저장])');
-
-    // 편집 내용이 장치에 올라갔으므로 제목의 * 를 지우고 플래시를 연다
-    FDirty := False;
+    // 실패 지점 이전 패킷들은 이미 장치에 쓰였다 — 절반만 적용된 상태이므로 * 를 켜 두고
+    // [장치에 저장]을 잠가, 이 반쪽짜리 매핑이 플래시에 영구 기록되지 않게 막는다
+    FDirty := True;
+    btnFlash.Enabled := False;
     UpdateTitle;
-    btnFlash.Enabled := not chkDryRun.Checked;
+    Exit;
   end;
+
+  if chkDryRun.Checked then
+  begin
+    // 드라이런은 한 바이트도 보내지 않았다 — 장치 상태는 그대로이므로 * 를 지우면 안 된다
+    Log('드라이런 — 실제로 전송하지 않았습니다');
+    Exit;
+  end;
+
+  Log('적용 완료 (휘발성 — 플래시에 저장하려면 [장치에 저장])');
+
+  // 편집 내용이 장치에 올라갔으므로 제목의 * 를 지우고 플래시를 연다
+  FDirty := False;
+  UpdateTitle;
+  btnFlash.Enabled := True;
 end;
 
 procedure TfrmMain.btnCaptureClick(Sender: TObject);
@@ -608,18 +627,29 @@ begin
   FreeAndNil(FDevice);
 end;
 
-procedure TfrmMain.HandleDeviceChange(AArrival: Boolean);
+procedure TfrmMain.HandleDeviceRescan;
 begin
-  if AArrival then
+  if FDevice.IsConnected then
   begin
-    // 이미 연결돼 있으면 이 메시지는 다른 USB 장치 얘기다 — 재연결할 필요 없다
-    if FDevice.IsConnected then
+    // 실제로 아직 열거되면 이 메시지는 다른 장치 얘기다 — 멀쩡한 연결을 건드리지 않는다
+    if FDevice.IsDevicePresent then
+    begin
+      Exit;
+    end;
+
+    FDevice.Disconnect;
+    Log('장치 연결이 해제되었습니다');
+  end
+  else
+  begin
+    // 실제로 아직 없으면 이 메시지는 다른 장치 얘기다 — 할 일이 없다
+    if not FDevice.IsDevicePresent then
     begin
       Exit;
     end;
 
     // 장치를 꽂아도 윈도우가 열거를 끝내기 전에 이 메시지가 올 수 있다. 실패해도 오류
-    // 대화상자 없이 조용히 상태만 갱신한다 — 사용자가 [연결] 버튼으로 다시 시도할 수 있다.
+    // 대화상자 없이 조용히 로그만 남긴다 — 사용자가 [연결] 버튼으로 다시 시도할 수 있다.
     if FDevice.Connect then
     begin
       Log(Format('장치가 연결되었습니다 (ReportID %d)', [FDevice.ReportID]));
@@ -627,18 +657,8 @@ begin
     else
     begin
       TSCLog.Instance.Warn('핫플러그 연결 시도 실패 — 장치 열거가 아직 끝나지 않았을 수 있습니다', 'HID');
+      Exit;   // 상태가 실제로 바뀌지 않았으므로 UpdateDeviceStatus 를 부를 필요 없다
     end;
-  end
-  else
-  begin
-    // 이미 연결이 끊겨 있으면 이 메시지는 다른 USB 장치 얘기다 — 할 일이 없다
-    if not FDevice.IsConnected then
-    begin
-      Exit;
-    end;
-
-    FDevice.Disconnect;
-    Log('장치 연결이 해제되었습니다');
   end;
 
   UpdateDeviceStatus;
@@ -692,6 +712,16 @@ begin
   if lstProfiles.ItemIndex < 0 then
   begin
     Exit;
+  end;
+
+  // 캡처 대기("조합을 누르세요…") 중에 프로파일을 바꾸면, 곧이어 눌리는 키가 새 프로파일의
+  // 옛 선택 키에 떨어진다 — 덮어쓰기 캡처면 그 키의 기존 매핑을 조용히 지워버린다.
+  // 훅은 마우스를 삼키지 않으므로 이 클릭 자체가 그 상황을 만들 수 있어 먼저 중단한다.
+  if TKeyCapture.IsCapturing then
+  begin
+    TKeyCapture.Stop;
+    btnCapture.Caption := '키 녹음';
+    Log('프로파일을 바꿔 키 녹음 대기를 취소했습니다');
   end;
 
   var LName := lstProfiles.Items[lstProfiles.ItemIndex];
@@ -955,11 +985,9 @@ procedure TfrmMain.WMDeviceChange(var AMessage: TMessage);
 begin
   inherited;
 
-  case AMessage.WParam of
-    DBT_DEVICEARRIVAL:
-      HandleDeviceChange(True);
-    DBT_DEVICEREMOVECOMPLETE:
-      HandleDeviceChange(False);
+  if AMessage.WParam = DBT_DEVNODES_CHANGED then
+  begin
+    HandleDeviceRescan;
   end;
 end;
 {$ENDREGION}

@@ -70,7 +70,7 @@ Delphi 13.0(Studio 37.0) Win64 전용. 32비트는 지원하지 않는다.
 ```
 
 - `layers` 의 키는 레이어 번호, 그 안의 키는 물리 키 번호(1~6: 본체 키, 13/14/15: 노브 좌/누름/우)다.
-- `type` 은 `keyboard` / `media` / `mouse` / `led` 중 하나.
+- `type` 은 `keyboard` / `media` / `mouse` 중 하나(LED 는 키 바인딩이 아니라 장치 전역 커맨드라 프로파일에 저장되지 않는다 — 메뉴의 `[LED 설정...]` 으로 그 자리에서 바로 적용한다).
 - `steps` 는 순서대로 전송되는 (modifier, keycode) 조합 목록 — `keyboard` 타입만 여러 개(매크로)를 가질 수 있고, `media`/`mouse` 는 항상 하나뿐이다.
 
 ## `tools\` 진단 스크립트

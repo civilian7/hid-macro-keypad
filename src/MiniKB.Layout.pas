@@ -56,7 +56,7 @@ class function TMiniKBLayout.SlotsOf(const ALayoutID: string): TArray<TKeySlot>;
 begin
   if SameText(ALayoutID, '6key-1knob') then
   begin
-    // 물리 키 번호와 위치의 대응은 Task 3 Step 4 에서 실측해 확정한다
+    // 물리 키 번호와 위치의 대응은 Task 3 Step 4 에서 실측해 확정됐다(설계 스펙 8.1 절)
     Result := [
       S(1, 'KEY1', 0, 0, False),
       S(2, 'KEY2', 0, 1, False),
